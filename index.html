@@ -54,6 +54,21 @@
         } catch (e) {
           document.documentElement.setAttribute("data-theme", "light");
         }
+        // iPadOS/iOS before 14.5 ignores `gap` in flexbox, and @supports cannot
+        // tell (it answers yes because GRID gap works). So measure it: two empty
+        // children with a 1px gap are 1px tall only where flex gap is real.
+        // The no-flex-gap rules live at the end of the stylesheet.
+        try {
+          var probe = document.createElement("div");
+          probe.style.cssText =
+            "display:flex;flex-direction:column;row-gap:1px;position:absolute";
+          probe.appendChild(document.createElement("div"));
+          probe.appendChild(document.createElement("div"));
+          document.documentElement.appendChild(probe);
+          var hasGap = probe.scrollHeight === 1;
+          document.documentElement.removeChild(probe);
+          if (!hasGap) document.documentElement.classList.add("no-flex-gap");
+        } catch (e) {}
       })();
     </script>
 
@@ -80,8 +95,11 @@
         --key-edge: rgba(255, 255, 255, 0.10);
         /* glassmorphism: frosted translucent surfaces for floating chrome.
            The var(--surface)/--text inside resolve per-theme at use time. */
-        --glass-bg: color-mix(in srgb, var(--surface) 68%, transparent);
-        --glass-border: color-mix(in srgb, var(--text) 12%, transparent);
+        /* solid fallback; the frosted version is in the @supports block below.
+           An unsupported color-mix() inside a custom property does not fall back
+           to the previous declaration, it leaves the surface transparent. */
+        --glass-bg: var(--surface);
+        --glass-border: var(--border);
         --glass-blur: saturate(160%) blur(16px);
         /* ---- control system -------------------------------------------------
            One scale for every interactive control, so a new button cannot invent
@@ -110,6 +128,12 @@
         --t-fast: 0.12s;
         --t-med: 0.2s;
         --ease: cubic-bezier(0.4, 0, 0.2, 1);
+      }
+      @supports (color: color-mix(in srgb, red 50%, transparent)) {
+        :root {
+          --glass-bg: color-mix(in srgb, var(--surface) 68%, transparent);
+          --glass-border: color-mix(in srgb, var(--text) 12%, transparent);
+        }
       }
       [data-theme="light"] {
         /* Light - neutral paper: cool grey surfaces + deep indigo accent (cozy songbook) */
@@ -259,6 +283,28 @@
       select,
       textarea {
         font-family: inherit;
+      }
+      /* Fixed-size round buttons. iOS gives every <button> 1em of side padding,
+         which leaves a 44px circle with about 7px of content width, so the 19px
+         icon overflowed to the RIGHT and sat off-centre (seen on an iPad). */
+      .iconbtn,
+      .search-clear,
+      .row-shade-btn,
+      .qbtn,
+      .fab,
+      .row-add,
+      .row-fav,
+      .row-drag,
+      .row-remove,
+      .totop,
+      .setbtn,
+      .ed-icon,
+      .pw-toggle,
+      #cp-edit {
+        padding: 0;
+      }
+      .fbtn {
+        padding: 0 6px; /* some of these carry a text label */
       }
 
       /* ONE focus ring for the whole app. :focus-visible appeared exactly once
@@ -960,7 +1006,10 @@
       .fab-wrap.open .fab::after {
         content: "\00D7";
         position: absolute;
-        inset: 0;
+        top: 0;
+        right: 0;
+        bottom: 0;
+        left: 0;
         display: grid;
         place-items: center;
         font-size: 1.8rem; /* intentional glyph size - it is the FAB's × close mark, not body text */
@@ -1625,7 +1674,10 @@
       }
       .editor {
         position: fixed;
-        inset: 0;
+        top: 0;
+        right: 0;
+        bottom: 0;
+        left: 0;
         z-index: 60;
         background: rgba(0, 0, 0, 0.45);
         -webkit-backdrop-filter: blur(6px);
@@ -2224,7 +2276,10 @@
       }
       #chordpop {
         position: fixed;
-        inset: 0;
+        top: 0;
+        right: 0;
+        bottom: 0;
+        left: 0;
         z-index: 66;
       }
       .cp-card {
@@ -2321,6 +2376,105 @@
         font-size: 0.82rem;
         margin-top: 8px;
         max-width: 240px;
+      }
+
+      /* ---------- iPadOS / iOS before 14.5: no flexbox gap ----------
+         Same spacing as the `gap` values above, done with margins. The class is
+         set by the pre-paint script, so current browsers never use this block.
+         If you change a flex `gap`, change its twin here. */
+      html.no-flex-gap .row-desktop-actions > * + *,
+      html.no-flex-gap .qt > * + *,
+      html.no-flex-gap .fab-row > * + *,
+      html.no-flex-gap .fbtn.flex > * + *,
+      html.no-flex-gap #ed-draft-bar .ed-draft-actions > * + * {
+        margin-left: 4px;
+      }
+      html.no-flex-gap .row-meta > * + *,
+      html.no-flex-gap .back > * + *,
+      html.no-flex-gap .row-tools > * + *,
+      html.no-flex-gap .set-bar > * + *,
+      html.no-flex-gap .ed-admin-actions > * + *,
+      html.no-flex-gap .tag-bar > * + * {
+        margin-left: 6px;
+      }
+      html.no-flex-gap .ask-actions > * + *,
+      html.no-flex-gap .editor-head > * + *,
+      html.no-flex-gap .ed-head-actions > * + *,
+      html.no-flex-gap #cp-editrow > * + * {
+        margin-left: 8px;
+      }
+      html.no-flex-gap .song-header > * + *,
+      html.no-flex-gap .ed-actions > * + *,
+      html.no-flex-gap .cp-head > * + * {
+        margin-left: 10px;
+      }
+      html.no-flex-gap .bar > * + *,
+      html.no-flex-gap .list-meta > * + *,
+      html.no-flex-gap .row-content > * + *,
+      html.no-flex-gap #ed-draft-bar > * + * {
+        margin-left: 12px;
+      }
+      html.no-flex-gap .list-tabs > * + *:not(.seg-clear),
+      html.no-flex-gap .ed-admin > * + *:not(.ed-admin-actions) {
+        margin-left: 8px;
+      }
+      @media (max-width: 640px) {
+        html.no-flex-gap .list-tabs > * + *:not(.seg-clear) {
+          margin-left: 10px;
+        }
+      }
+      html.no-flex-gap .seg-badge {
+        margin-left: 6px;
+      }
+      html.no-flex-gap .swipe-hint::before {
+        margin-right: 6px;
+      }
+      html.no-flex-gap .ed-check > input {
+        margin-right: 11px; /* 8px gap + the checkbox's own 3px */
+      }
+      html.no-flex-gap #ed-delete {
+        margin-left: 20px; /* 8px gap + its own 12px */
+      }
+      html.no-flex-gap .tag-bar::after {
+        margin-left: -28px; /* 6px gap - 34px overlap */
+      }
+      /* columns */
+      html.no-flex-gap .fab-panel > *:not(:last-child) {
+        margin-bottom: 6px;
+      }
+      html.no-flex-gap .editor-card > * + *,
+      html.no-flex-gap #ed-block2 > * + * {
+        margin-top: 10px;
+      }
+      html.no-flex-gap .editor-card .ed-import-row {
+        margin-top: 12px;
+      }
+      /* wrapping rows: space each item right + below, then take the last row's
+         extra back off the container */
+      html.no-flex-gap .lang-tabs > *,
+      html.no-flex-gap .ed-fields > * {
+        margin: 0 8px 8px 0;
+      }
+      html.no-flex-gap .quickbar > *,
+      html.no-flex-gap .ed-import-row > * {
+        margin: 0 10px 10px 0;
+      }
+      html.no-flex-gap .lang-tabs {
+        margin: 0 -8px 6px 0;
+      }
+      html.no-flex-gap .fab-panel .lang-tabs {
+        margin: 0 -8px -2px 0;
+      }
+      html.no-flex-gap .quickbar {
+        margin: 0 -10px 0 0;
+      }
+      html.no-flex-gap .editor-card .ed-fields {
+        margin-right: -8px;
+        margin-bottom: -8px;
+      }
+      html.no-flex-gap .editor-card .ed-import-row {
+        margin-right: -10px;
+        margin-bottom: -4px;
       }
     </style>
   </head>
@@ -2449,7 +2603,7 @@
         <footer class="appfoot">
           New Hope Band &middot; by Avdey Axonov &middot;
           <a href="LICENSE">MIT&nbsp;License</a>
-          &middot; <span id="ver">build 104</span>
+          &middot; <span id="ver">build 105</span>
         </footer>
       </div>
 
