@@ -91,7 +91,8 @@ const APP_NAME = "New Hope Band";
     // flashes in either direction.
     document.documentElement.classList.toggle("is-admin", inn);
     const editBtn = $("edit-btn");
-    if (editBtn) editBtn.classList.toggle("hidden", !inn);
+    if (editBtn)
+      editBtn.classList.toggle("hidden", !inn || current === null || !songs[current].uid);
     // Settings > Editing songs: say who is signed in, and offer the one action
     const la = $("list-auth-btn");
     if (la) {
@@ -288,37 +289,37 @@ const APP_NAME = "New Hope Band";
   // write (insert if no id, else update); returns {ok} or {needLogin}
   // short numeric ids filter by num, legacy uuids by id
   const sbFilter = (v) => (/^\d+$/.test(String(v)) ? "num=eq." : "id=eq.") + v;
-  async function sbWrite(row, id) {
+  // Every write ends in one of three answers: ok, needLogin, or not ok. It never
+  // throws (a dropped connection used to leave Save doing nothing at all), and it
+  // asks for the changed row back: with row security on, a change that touched
+  // NOTHING still answers "success", which would have read as saved.
+  async function sbSend(method, id, row) {
     if (!(await ensureAuth())) return { needLogin: true };
-    const base = SB_URL + "/rest/v1/songs";
-    const opts = {
-      headers: sbHeaders({
-        Authorization: "Bearer " + sbToken(),
-        Prefer: "return=minimal",
-      }),
-    };
-    let r;
-    if (id)
-      r = await fetch(base + "?" + sbFilter(id), { method: "PATCH", body: JSON.stringify(row), ...opts });
-    else r = await fetch(base, { method: "POST", body: JSON.stringify(row), ...opts });
-    if (r.status === 401) {
-      store.set("sb_token", "");
-      return { needLogin: true };
+    try {
+      const r = await fetch(
+        SB_URL + "/rest/v1/songs?" + (id ? sbFilter(id) + "&" : "") + "select=id",
+        {
+          method,
+          headers: sbHeaders({
+            Authorization: "Bearer " + sbToken(),
+            Prefer: "return=representation",
+          }),
+          body: row ? JSON.stringify(row) : undefined,
+        },
+      );
+      if (r.status === 401) {
+        store.set("sb_token", "");
+        return { needLogin: true };
+      }
+      if (!r.ok) return { ok: false };
+      const rows = await r.json();
+      return { ok: Array.isArray(rows) && rows.length > 0 };
+    } catch {
+      return { ok: false };
     }
-    return { ok: r.ok };
   }
-  async function sbDelete(id) {
-    if (!(await ensureAuth())) return { needLogin: true };
-    const r = await fetch(SB_URL + "/rest/v1/songs?" + sbFilter(id), {
-      method: "DELETE",
-      headers: sbHeaders({ Authorization: "Bearer " + sbToken() }),
-    });
-    if (r.status === 401) {
-      store.set("sb_token", "");
-      return { needLogin: true };
-    }
-    return { ok: r.ok };
-  }
+  const sbWrite = (row, id) => sbSend(id ? "PATCH" : "POST", id, row);
+  const sbDelete = (id) => sbSend("DELETE", id);
 
   // ---- helpers ----
   // strip diacritics so search is accent-insensitive: "gloria" finds "Glória",
@@ -977,7 +978,25 @@ const APP_NAME = "New Hope Band";
     e.hidden = !msg;
     if (msg) e.scrollIntoView({ block: "nearest" });
   }
+  // one save at a time: a second tap while the first is on its way used to be
+  // able to add the same song twice
+  let saving = false;
   async function saveEditor() {
+    if (saving) return;
+    saving = true;
+    const b = $("ed-save");
+    b.disabled = true;
+    b.textContent = "Saving...";
+    edError("");
+    try {
+      await saveEditorNow();
+    } finally {
+      saving = false;
+      b.disabled = false;
+      b.textContent = "Save";
+    }
+  }
+  async function saveEditorNow() {
     const name = $("ed-name").value.trim();
     const p1 = {
       key: $("ed-key").value.trim(),
@@ -1051,6 +1070,7 @@ const APP_NAME = "New Hope Band";
         closeEditor();
         rerenderOpen(reopenUid);
         clearDraft();
+        toast(gid ? "Saved for everyone" : "Added for everyone");
       } else {
         edError("Couldn't save. Check your connection and that you're still signed in as an admin.");
       }
@@ -1074,14 +1094,15 @@ const APP_NAME = "New Hope Band";
     rerenderOpen(reopenUid);
   }
   // re-render the open song in place (after an edit) without leaving the page
-  function rerenderOpen(uid) {
+  function rerenderOpen(uid, keepLang) {
     if (current === null) return;
     const want = uid || songs[current].uid;
     let i = want ? songs.findIndex((s) => s.uid === want) : -1;
     if (i < 0) i = current < songs.length ? current : -1;
     if (i < 0) return;
     current = i;
-    vi = 0;
+    // a chord fixed in the Ukrainian text must not throw you back to English
+    if (!keepLang || !songs[i].versions[vi]) vi = 0;
     delta = parseInt(store.get(trKey(), "0"), 10) || 0;
     titleEl.textContent = songs[i].title;
     store.set("opensong", songs[i].title);
@@ -1174,6 +1195,7 @@ const APP_NAME = "New Hope Band";
       renderList();
     }
     closeEditorUI();
+    toast("Song deleted");
     history.go(wasOpen ? -2 : -1); // pop the editor (and song) history entries
   }
   // load the previous version INTO the editor so you can see it before applying
@@ -1703,9 +1725,10 @@ const APP_NAME = "New Hope Band";
   let toastTimer = null;
   function toast(text, undo) {
     $("toast-text").textContent = text;
+    $("toast").classList.toggle("plain", !undo); // news only, nothing to undo
     $("toast-undo").onclick = () => {
       hideToast();
-      undo();
+      if (undo) undo();
     };
     $("toast").classList.add("show");
     clearTimeout(toastTimer);
@@ -1910,7 +1933,19 @@ const APP_NAME = "New Hope Band";
       }
     }
     renderTagBar();
-    const matches = q ? base.filter((s) => s.searchText.includes(q)) : base;
+    // a search looks in titles AND lyrics, but the song CALLED that comes first:
+    // title starts with it, then title contains it, then only the words do
+    const rank = (s) => {
+      const parts = deaccent(s.title.toLowerCase()).split(" / ");
+      return parts.some((t) => t.startsWith(q)) ? 0 : parts.some((t) => t.includes(q)) ? 1 : 2;
+    };
+    const matches = q
+      ? base
+          .filter((s) => s.searchText.includes(q))
+          .map((s) => [rank(s), s])
+          .sort((x, y) => x[0] - y[0])
+          .map((x) => x[1])
+      : base;
     currentMatches = matches; // swipe/next-prev follows the current view
 
 
@@ -2728,7 +2763,8 @@ const APP_NAME = "New Hope Band";
     const uid = song.uid;
     await refreshGlobal();
     delta = 0;
-    rerenderOpen(uid);
+    rerenderOpen(uid, true);
+    toast("Key saved for everyone");
   }
 
   // ---- chord popover: tap a chord for its diagram; admins can edit it ----
@@ -2874,7 +2910,8 @@ const APP_NAME = "New Hope Band";
       }
       closeChordPop();
       await refreshGlobal();
-      rerenderOpen(uid);
+      rerenderOpen(uid, true);
+      toast("Chord saved for everyone");
     } else if (uid && !uid.startsWith("g:")) {
       const list = getUserSongs();
       const s = list.find((x) => x.id === uid);
@@ -3219,11 +3256,14 @@ const APP_NAME = "New Hope Band";
       closeControls();
       setTimeout(() => window.print(), 80);
     });
-    $("edit-btn").addEventListener("click", () => {
-      if (current !== null && songs[current].uid) {
-        closeControls();
-        openEditor(songs[current].uid);
-      }
+    $("edit-btn").addEventListener("click", async () => {
+      if (current === null || !songs[current].uid) return;
+      closeControls();
+      const uid = songs[current].uid;
+      // start from the newest text: an app left open for days would otherwise
+      // save its old copy over another editor's work. Never wait long for it.
+      await Promise.race([refreshGlobal(), new Promise((ok) => setTimeout(ok, 1500))]);
+      if (current !== null && songs[current].uid === uid) openEditor(uid);
     });
     $("stage-btn").addEventListener("click", () => {
       const on = document.documentElement.classList.toggle("stage");
