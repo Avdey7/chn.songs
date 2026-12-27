@@ -473,7 +473,7 @@
         right: 2px;
         top: 50%;
         transform: translateY(-50%);
-        margin-top: -6px; /* offset the wrap's bottom padding */
+        margin-top: calc(var(--sp-2) / -2); /* the wrap has padding under the field */
         width: 44px;
         height: 44px;
         border: none;
@@ -492,16 +492,18 @@
       }
       .search-clear:active {
         transform: translateY(-50%) scale(0.9);
-        margin-top: -6px;
       }
       #search:focus {
         border-color: var(--on-brand-muted);
       }
       .search-wrap svg {
         position: absolute;
-        left: 13px;
-        top: 13px;
-        opacity: 0.5;
+        left: 15px;
+        top: calc(50% - var(--sp-2) / 2); /* the wrap has padding under the field */
+        margin-top: -9px;
+        width: 18px;
+        height: 18px;
+        opacity: 0.7;
       }
 
       /* ---------- song list ---------- */
@@ -1297,6 +1299,12 @@
       .sheet.lyrics-only .chord {
         display: none;
       }
+      /* and the words flow like ordinary text: with the chords gone, a line has no
+         reason to break where a chord used to sit */
+      .sheet.lyrics-only .row { display: block; }
+      .sheet.lyrics-only .row.no-words { display: none; }
+      .sheet.lyrics-only .column,
+      .sheet.lyrics-only .lyrics { display: inline; }
 
       /* chord sheet (styles target ChordSheetJS HtmlDivFormatter output) */
       .sheet {
@@ -2941,7 +2949,7 @@
 
       /* controls: tone instead of outlines */
       .chip { border: 3px solid transparent; background-clip: padding-box; padding: 0 14px; color: var(--text); }
-      .tag-bar .chip.active { background-color: var(--primary); border-color: transparent; color: var(--on-accent); }
+      .tag-bar .chip.active { background: var(--primary) padding-box; border-color: transparent; color: var(--on-accent); }
       .qt, .qbpm, .stepper { border-color: transparent; }
       .pillbtn, .group, .menu, .fab-panel, .next-song, #set-select { border-color: transparent; }
       .set-actions .pillbtn, .group .pillbtn { background: var(--surface-2); }
@@ -2999,11 +3007,29 @@
       .songbar { border: none; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12), 0 14px 34px -8px rgba(4, 14, 28, 0.5); }
       .sheet .row.no-words .lyrics { min-height: 0; line-height: 0; }
       .sheet .paragraph:first-child .comment:first-child, .sheet .chord-sheet > :first-child .comment { margin-top: 0.3em; }
+      .scrim { position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 39; touch-action: none; }
+      #scrim-list { z-index: 14; }
+      .menu { z-index: 45; }
+      @media (min-width: 641px) { #share { place-items: center; } #share .editor-card { border-radius: var(--r-lg); border-bottom: 1px solid var(--border); } }
+      .fab-panel, .placer, .editor-card { overscroll-behavior: contain; }
       html.stage #song-view header::before,
       html.stage .title-row::before { background: #000000; }
       @media (max-width: 380px) { .bar .brand { font-size: 1.15rem; letter-spacing: -0.03em; } }
       html.no-flex-gap .row-content > * + * { margin-left: 14px; }
-      @media print { .title-row::after { display: none; } }
+      /* paper is white whatever the screen is: without this the dark theme and stage
+         mode printed white words on white paper */
+      @media print {
+        html, html[data-theme], html.stage {
+          --bg: #ffffff; --surface: #ffffff; --text: #000000; --muted: #444444; --accent: #000000; --chorus: #f0f0f0;
+          background: #ffffff; color: #000000;
+        }
+        body { background: #ffffff; color: #000000; }
+        .title-row::after, .next-song, .scrim { display: none !important; }
+        .title-row { min-height: 0; padding: 0 0 4mm; }
+        .sheet .paragraph.sec-chorus { border-radius: 0; }
+        .song-view h1 { height: auto; overflow: visible; white-space: normal; text-shadow: none; }
+        html.stage .sheet, .sheet { font-size: 10.5pt !important; }
+      }
 
       /* a tapped cover opens into the song */
       ::view-transition-group(art) { animation-duration: 0.36s; animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1); }
@@ -3023,6 +3049,7 @@
     <div id="app">
       <!-- LIST VIEW -->
       <div id="list-view">
+        <div id="scrim-list" class="scrim hidden"></div>
         <header>
           <div class="bar">
             <img class="mark" id="mark" src="icons/logo-white.png" alt="" />
@@ -3131,7 +3158,7 @@
           <div class="group">
             <div class="opt">
               <span class="opt-text">New Hope Band songbook<small>by Avdey Axonov &middot; <a href="LICENSE">MIT License</a></small></span>
-              <span class="opt-val" id="ver">build 114</span>
+              <span class="opt-val" id="ver">build 115</span>
             </div>
           </div>
         </section>
@@ -3190,7 +3217,9 @@
 
       <!-- SONG CONTROLS (song view only): one bar, two labelled buttons. Options
            holds what you change now and then, in three named groups. -->
-      <div class="fab-wrap hidden" id="fab-wrap">
+      <!-- under a small panel: a tap beside it closes it, a finger cannot move the page -->
+        <div id="scrim-song" class="scrim hidden"></div>
+        <div class="fab-wrap hidden" id="fab-wrap">
         <div class="fab-panel" id="fab-panel" role="group" aria-label="Song options">
           <h2 class="group-title">Display</h2>
           <button class="opt" id="chords-btn" role="switch" aria-checked="true">

@@ -230,6 +230,117 @@ const APP_NAME = "New Hope Band";
     $("login-pass").disabled = busy;
     $("login-email").disabled = busy;
   }
+  // ---- windows over the page: one rule for all of them -------------------------
+  // While any window is open the page behind it stands still, and the phone's Back
+  // closes the top window and nothing else. A window calls windowsChanged() right
+  // after it shows or hides itself.
+  const shown = (id) => !$(id).classList.contains("hidden");
+  const WINDOWS = [
+    // topmost first
+    { open: () => shown("ask"), close: () => $("ask-cancel").click() },
+    { open: () => shown("login"), close: () => $("login-cancel").click() },
+    { open: () => shown("share"), close: () => closeShare() },
+    { open: () => shown("chordpop"), close: () => closeChordPop() },
+    { open: () => shown("set-menu"), close: () => closeSetMenu() },
+    { open: () => fabWrap.classList.contains("open"), close: () => closeControls() },
+  ];
+  const topWindow = () => WINDOWS.find((w) => w.open());
+  // One spare history entry sits on top while a window is open, so Back has
+  // something to take. It is given back once the last window has closed.
+  let spare = false, // the spare entry is on top of the history
+    giving = false, // our own history.back() is on its way
+    giveTimer = null,
+    afterGiving = null;
+  function windowsChanged() {
+    const any = !!topWindow();
+    const behind = ["ask", "login", "share", "chordpop", "editor", "placer"].some(shown);
+    document.documentElement.classList.toggle("noscroll", behind);
+    $("scrim-song").classList.toggle("hidden", !fabWrap.classList.contains("open"));
+    $("scrim-list").classList.toggle("hidden", !shown("set-menu"));
+    if (any || behind) document.addEventListener("touchmove", holdPage, { passive: false });
+    else document.removeEventListener("touchmove", holdPage, { passive: false });
+    clearTimeout(giveTimer);
+    if (any && !spare) {
+      if (giving) afterGiving = windowsChanged;
+      else {
+        history.pushState({ win: 1 }, "");
+        spare = true;
+      }
+    } else if (!any && spare) {
+      // a moment later: one window often opens the next
+      giveTimer = setTimeout(() => {
+        spare = false;
+        giving = true;
+        history.back();
+      }, 40);
+    }
+  }
+  // a new page (song, editor) takes the place of a spare entry nobody needs
+  function enterPage(state) {
+    clearTimeout(giveTimer);
+    if (giving) return (afterGiving = () => history.pushState(state, ""));
+    if (spare && !topWindow()) {
+      history.replaceState(state, "");
+      spare = false;
+    } else history.pushState(state, "");
+  }
+  // leave n pages, together with a spare entry that may lie on top
+  function leavePage(n) {
+    clearTimeout(giveTimer);
+    if (giving) return (afterGiving = () => leavePage(n));
+    if (spare) n++;
+    spare = false;
+    history.go(-n);
+  }
+  // true: this Back belonged to a window, the page has nothing to do
+  function backTakenByWindow() {
+    if (giving) {
+      giving = false;
+      const f = afterGiving;
+      afterGiving = null;
+      if (f) f();
+      return true;
+    }
+    if (!spare) return false;
+    spare = false;
+    clearTimeout(giveTimer);
+    const w = topWindow();
+    if (w) {
+      w.close();
+      windowsChanged();
+    } else history.back(); // it had just closed: this Back was meant for the page
+    return true;
+  }
+  // A finger may only scroll what can scroll inside the window it is on. (iOS moves
+  // the page behind a fixed window even when the page is set to overflow: hidden.)
+  let holdX = 0,
+    holdY = 0;
+  document.addEventListener(
+    "touchstart",
+    (e) => {
+      holdX = e.touches[0].clientX;
+      holdY = e.touches[0].clientY;
+    },
+    { passive: true },
+  );
+  function holdPage(e) {
+    if (!e.cancelable) return;
+    if (e.touches.length > 1) return e.preventDefault();
+    const dx = e.touches[0].clientX - holdX,
+      dy = e.touches[0].clientY - holdY;
+    const across = Math.abs(dx) > Math.abs(dy);
+    for (let el = e.target; el && el !== document.body && el.nodeType === 1; el = el.parentElement) {
+      const s = getComputedStyle(el);
+      if (across) {
+        if (/auto|scroll/.test(s.overflowX) && el.scrollWidth > el.clientWidth + 1) return;
+      } else if (/auto|scroll/.test(s.overflowY) && el.scrollHeight > el.clientHeight + 1) {
+        const top = el.scrollTop <= 0,
+          end = el.scrollTop + el.clientHeight >= el.scrollHeight - 1;
+        if (!(dy > 0 && top) && !(dy < 0 && end)) return;
+      }
+    }
+    e.preventDefault();
+  }
   // masked login dialog -> resolves true if signed in
   function promptLogin() {
     return new Promise((resolve) => {
@@ -241,12 +352,12 @@ const APP_NAME = "New Hope Band";
       err.textContent = "";
       setLoginBusy(false);
       ov.classList.remove("hidden");
-      document.documentElement.classList.add("noscroll");
+      windowsChanged();
       setTimeout(() => $("login-email").focus(), 0); // autofocus email field
       const finish = (ok) => {
         setLoginBusy(false);
         ov.classList.add("hidden");
-        document.documentElement.classList.remove("noscroll");
+        windowsChanged();
         $("login-go").removeEventListener("click", go);
         $("login-cancel").removeEventListener("click", cancel);
         ov.removeEventListener("keydown", onKey);
@@ -286,7 +397,7 @@ const APP_NAME = "New Hope Band";
       const cancel = () => finish(false);
       const onKey = (e) => {
         if (e.key === "Enter") go();
-        if (e.key === "Escape") cancel();
+        if (e.key === "Escape") { e.preventDefault(); cancel(); }
       };
       $("login-go").addEventListener("click", go);
       $("login-cancel").addEventListener("click", cancel);
@@ -1006,14 +1117,14 @@ const APP_NAME = "New Hope Band";
     $("ed-restore").classList.toggle("hidden", !(gr && gr.prev != null));
     updateAdminUI();
     $("editor").classList.remove("hidden");
-    document.documentElement.classList.add("noscroll");
-    history.pushState({ ed: 1 }, ""); // back gesture closes the editor, not the song
+    enterPage({ ed: 1 });
+    windowsChanged(); // back gesture closes the editor, not the song
     edError("");
     showDraftBar(uid);
   }
   function closeEditorUI() {
     $("editor").classList.add("hidden");
-    document.documentElement.classList.remove("noscroll");
+    windowsChanged();
   }
   // On desktop (mouse/trackpad), an accidental horizontal gesture - e.g. an
   // overscroll while drag-selecting text right-to-left - fires a history back
@@ -1026,7 +1137,7 @@ const APP_NAME = "New Hope Band";
   function closeEditor() {
     if (!$("editor").classList.contains("hidden")) {
       editorClosing = true; // an intentional close: let popstate hide the editor
-      history.back();
+      leavePage(1);
     } else closeEditorUI();
   }
   // Inline editor error, same pattern as #login-err: a failed save must not
@@ -1191,10 +1302,10 @@ const APP_NAME = "New Hope Band";
       ok.classList.toggle("danger", !!o.danger);
       cancel.classList.toggle("hidden", !!o.notice);
       box.classList.remove("hidden");
-      document.documentElement.classList.add("noscroll");
+      windowsChanged();
       const done = (val) => {
         box.classList.add("hidden");
-        document.documentElement.classList.remove("noscroll");
+        windowsChanged();
         ok.removeEventListener("click", onOk);
         cancel.removeEventListener("click", onCancel);
         x.removeEventListener("click", onCancel);
@@ -1256,7 +1367,7 @@ const APP_NAME = "New Hope Band";
     }
     closeEditorUI();
     toast("Song deleted");
-    history.go(wasOpen ? -2 : -1); // pop the editor (and song) history entries
+    leavePage(wasOpen ? 2 : 1); // pop the editor (and song) history entries
   }
   // load the previous version INTO the editor so you can see it before applying
   // (then Save commits it; the current version becomes the new "previous")
@@ -1434,11 +1545,11 @@ const APP_NAME = "New Hope Band";
     }
     $("share-native").classList.toggle("hidden", !navigator.share);
     $("share").classList.remove("hidden");
-    document.documentElement.classList.add("noscroll");
+    windowsChanged();
   }
   function closeShare() {
     $("share").classList.add("hidden");
-    document.documentElement.classList.remove("noscroll");
+    windowsChanged();
   }
   function importFromText(text) {
     let payload = (text || "").trim();
@@ -2197,8 +2308,10 @@ const APP_NAME = "New Hope Band";
   const TAB_TITLES = { all: APP_NAME, fav: "Favorites", set: "Sets", settings: "Settings" };
   const TABS = ["all", "fav", "set", "settings"]; // left to right, as on screen
   function closeSetMenu() {
+    if (!shown("set-menu")) return;
     $("set-menu").classList.add("hidden");
     $("set-more").setAttribute("aria-expanded", "false");
+    windowsChanged();
   }
   function setListMode(mode) {
     if (!TABS.includes(mode)) mode = "all";
@@ -2564,22 +2677,29 @@ const APP_NAME = "New Hope Band";
     el.className = el.className.replace(/ ?\b(sky-\d+|minor)\b/g, "") + " sky-" + pc + (minor ? " minor" : "");
   }
   // the cover grows into the song's header, where the browser can do it
+  let opening = false;
   function openFromRow(song, tile) {
+    if (current !== null || opening) return; // a second tap while the first is on its way
     if (!document.startViewTransition || matchMedia("(prefers-reduced-motion: reduce)").matches)
       return openSong(song);
+    // the page is entered at once, so a very quick Back finds it, not the app's exit
+    enterPage({ view: "song" });
+    opening = true;
     const head = songView.querySelector(".title-row");
     tile.style.viewTransitionName = "art";
     const t = document.startViewTransition(() => {
       tile.style.viewTransitionName = "";
+      if (!opening) return; // Back came first
+      opening = false;
       head.style.viewTransitionName = "art";
-      openSong(song);
+      openSong(song, true);
     });
     t.finished.finally(() => (head.style.viewTransitionName = ""));
   }
-  function openSong(song) {
+  function openSong(song, entered) {
     // push a history entry so the phone's Back gesture returns to the list
     // (instead of leaving the app); popstate closes the song.
-    history.pushState({ view: "song" }, "");
+    if (!entered) enterPage({ view: "song" });
     navList = currentMatches.slice();
     navPos = navList.indexOf(song);
     showSong(songs.indexOf(song));
@@ -2727,9 +2847,7 @@ const APP_NAME = "New Hope Band";
   });
 
   function transpose(step) {
-    delta += step;
-    if (delta > 11) delta = 11;
-    if (delta < -11) delta = -11;
+    delta = (delta + step) % 12; // twelve steps are the same key again, never a dead button
     store.set(trKey(), String(delta));
     renderSheet();
   }
@@ -2976,6 +3094,7 @@ const APP_NAME = "New Hope Band";
     pl = { lines, sel: null, undo: [], id, key: key || keyOf(cp) };
     document.activeElement && document.activeElement.blur();
     $("placer").classList.remove("hidden");
+    windowsChanged();
     $("pl-body").scrollTop = 0;
     plDraw();
   }
@@ -3106,6 +3225,7 @@ const APP_NAME = "New Hope Band";
     }
     pl = null;
     $("placer").classList.add("hidden");
+    windowsChanged();
   }
 
   // ---- chord popover: tap a chord for its diagram; admins can edit it ----
@@ -3127,6 +3247,7 @@ const APP_NAME = "New Hope Band";
     $("cp-editrow").classList.add("hidden");
     $("cp-err").classList.add("hidden");
     $("chordpop").classList.remove("hidden");
+    windowsChanged();
     // anchor near the chord, clamped inside the viewport
     const card = $("cp-card");
     const r = chordEl.getBoundingClientRect();
@@ -3147,9 +3268,10 @@ const APP_NAME = "New Hope Band";
     });
   }
   function closeChordPop() {
-    const p = $("chordpop");
-    if (p) p.classList.add("hidden");
     cpCi = -1;
+    if (!shown("chordpop")) return;
+    $("chordpop").classList.add("hidden");
+    windowsChanged();
   }
   function startChordEdit() {
     $("cp-editrow").classList.remove("hidden");
@@ -3309,11 +3431,14 @@ const APP_NAME = "New Hope Band";
     fabWrap.classList.add("open");
     $("fab").setAttribute("aria-expanded", "true");
     $("fab-label").textContent = "Close";
+    windowsChanged();
   }
   function closeControls() {
+    if (!fabWrap.classList.contains("open")) return;
     fabWrap.classList.remove("open");
     $("fab").setAttribute("aria-expanded", "false");
     $("fab-label").textContent = "Options";
+    windowsChanged();
   }
   function toggleControls() {
     fabWrap.classList.contains("open") ? closeControls() : openControls();
@@ -3420,6 +3545,8 @@ const APP_NAME = "New Hope Band";
       ? ICON_PAUSE + "<span>Pause</span>"
       : ICON_PLAY + "<span>Scroll</span>";
   }
+  // fixed steps, so slower and faster always meet again at 1.0x
+  const SPEEDS = [0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1, 1.2, 1.4, 1.6, 1.8, 2, 2.5, 3, 3.5, 4];
   function setScrollMult(m) {
     scrollMult = Math.min(4, Math.max(0.3, m));
     store.set("scrollmult", String(scrollMult));
@@ -3504,10 +3631,10 @@ const APP_NAME = "New Hope Band";
     // the in-app Back button uses history so it stays in sync with the
     // phone's Back gesture (both pop the entry pushed in openSong)
     $("back").addEventListener("click", () => {
-      if (current !== null) history.back();
+      if (current !== null) leavePage(1);
     });
     $("brand").addEventListener("click", () => {
-      if (current !== null) history.back();
+      if (current !== null) leavePage(1);
       else window.scrollTo(0, 0);
     });
     $("key-save").addEventListener("click", bakeTranspose);
@@ -3528,7 +3655,7 @@ const APP_NAME = "New Hope Band";
     $("cp-save").addEventListener("click", saveChordEdit);
     $("cp-input").addEventListener("keydown", (e) => {
       if (e.key === "Enter") saveChordEdit();
-      if (e.key === "Escape") closeChordPop();
+      if (e.key === "Escape") { e.preventDefault(); closeChordPop(); }
     });
     $("add-btn").addEventListener("click", () => openEditor());
     $("ed-close").addEventListener("click", closeEditor);
@@ -3689,9 +3816,11 @@ const APP_NAME = "New Hope Band";
       }
     });
     document.addEventListener("keydown", (e) => {
-      if (e.key === "Escape") {
-        closeControls();
-        closeSetMenu();
+      const top = topWindow();
+      if (top) {
+        // Escape = the phone's Back: the top window closes, nothing under it reacts
+        if (e.key === "Escape" && !e.defaultPrevented) top.close();
+        return;
       }
       if (current === null) return;
       if (e.target.matches && e.target.matches("input, textarea, select")) return;
@@ -3742,8 +3871,16 @@ const APP_NAME = "New Hope Band";
       e.stopPropagation();
       const open = $("set-menu").classList.toggle("hidden") === false;
       $("set-more").setAttribute("aria-expanded", String(open));
+      windowsChanged();
+      // on a phone held sideways the menu is taller than what is left below it
+      const m = $("set-menu");
+      m.style.marginTop = "";
+      if (open) m.style.marginTop = Math.min(0, innerHeight - 8 - m.getBoundingClientRect().bottom) + "px";
     });
     document.addEventListener("click", closeSetMenu);
+    // iOS sends no click to the document from a plain element, only to its own listener
+    $("scrim-list").addEventListener("click", closeSetMenu);
+    $("scrim-song").addEventListener("click", closeControls);
     // named-set controls
     $("set-select").addEventListener("change", (e) => switchSet(e.target.value));
     $("set-new").addEventListener("click", async () => {
@@ -3778,11 +3915,21 @@ const APP_NAME = "New Hope Band";
     });
     $("share-copy").addEventListener("click", () => {
       const link = $("share-link").value;
-      navigator.clipboard?.writeText(link).then(
-        () => ($("share-copy").textContent = "Copied!"),
-        () => {},
-      );
-      setTimeout(() => ($("share-copy").textContent = "Copy link"), 1500);
+      const said = (t) => ($("share-copy").textContent = t);
+      // older iPads and in-app browsers have no clipboard access: copy the field itself
+      const byHand = () => {
+        const f = $("share-link");
+        f.focus();
+        f.setSelectionRange(0, link.length);
+        let ok = false;
+        try {
+          ok = document.execCommand("copy");
+        } catch {}
+        said(ok ? "Copied!" : "Hold the link to copy");
+      };
+      if (navigator.clipboard) navigator.clipboard.writeText(link).then(() => said("Copied!"), byHand);
+      else byHand();
+      setTimeout(() => ($("share-copy").textContent = "Copy link"), 2500);
     });
     $("share-native").addEventListener("click", () => {
       if (navigator.share) navigator.share({ url: $("share-link").value }).catch(() => {});
@@ -3851,11 +3998,16 @@ const APP_NAME = "New Hope Band";
       e.stopPropagation(); // the outside-tap handler would close it again
       openControls();
     });
-    $("scroll-fast").addEventListener("click", () => setScrollMult(scrollMult * 1.15));
-    $("scroll-slow").addEventListener("click", () => setScrollMult(scrollMult / 1.15));
+    $("scroll-fast").addEventListener("click", () => setScrollMult(SPEEDS.find((s) => s > scrollMult + 0.04) || 4));
+    $("scroll-slow").addEventListener("click", () => setScrollMult([...SPEEDS].reverse().find((s) => s < scrollMult - 0.04) || 0.3));
     setScrollMult(scrollMult);
     drawScrollBtn();
     window.addEventListener("popstate", () => {
+      if (backTakenByWindow()) return;
+      if (opening) {
+        opening = false;
+        return;
+      }
       // the phone's Back leaves the chord screen first, keeping what was placed
       if (pl) {
         closePlacer();

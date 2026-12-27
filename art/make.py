@@ -41,7 +41,7 @@ def silk(L, seed):
     a = rgb(out); y_ = lin(a) @ np.array([.2126, .7152, .0722])       # white text needs 4.5:1 anywhere
     a = srgb(lin(a) * gaussian_filter(np.minimum(1, .17 / np.maximum(y_, 1e-6)), 6)[..., None])
     return np.clip(a + np.random.default_rng(1).uniform(-.5, .5, a.shape) / 255, 0, 1)  # no banding
-def save(a, name): Image.fromarray((a * 255 + .5).astype("uint8")).save(os.path.join(HERE, name), quality=84, optimize=True, progressive=True)
+def save(a, name): Image.fromarray((a * 255 + .5).astype("uint8")).save(os.path.join(HERE, name), quality=93, subsampling=0, optimize=True, progressive=True)
 
 if __name__ == "__main__":
     save(silk([lab(hx(c)) for c in LIST], 21), "silk-list.jpg")
