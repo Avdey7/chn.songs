@@ -4,7 +4,7 @@
    songs show up on reload without any cache-clearing. When OFFLINE it serves
    the last cached copy. You no longer need to bump the version every time you
    add a song; only bump it if you change the icons or the chordsheetjs file. */
-const CACHE_VERSION = "songbook-v113";
+const CACHE_VERSION = "songbook-v114";
 // Fonts are content-versioned by Google, so a given URL's bytes never change.
 // This cache is deliberately NOT tied to CACHE_VERSION: version-scoping it meant
 // every deploy deleted the fonts and forced a fresh download, and left anyone
@@ -15,13 +15,15 @@ const PRECACHE = [
   ".", "index.html", "app.js", "songs.js", "convert-core.js", "chord-diagrams.js", "manifest.json",
   "vendor/chordsheetjs.min.js", "vendor/qrcode.min.js",
   "icons/icon-192.png", "icons/icon-512.png", "icons/logo-white.png",
+  "art/grain.png", "art/silk-list.jpg",
+  "art/silk-0.jpg", "art/silk-1.jpg", "art/silk-2.jpg", "art/silk-3.jpg", "art/silk-4.jpg", "art/silk-5.jpg", "art/silk-6.jpg", "art/silk-7.jpg", "art/silk-8.jpg", "art/silk-9.jpg", "art/silk-10.jpg", "art/silk-11.jpg",
   "icons/icon-maskable-512.png", "icons/icon-180.png"
 ];
 
 // these never change between updates -> serve from cache (fast + offline).
 // songs.js is only the offline seed (Supabase is the source of truth), so it's
 // safe to cache-first too; a CACHE_VERSION bump re-precaches a fresh copy.
-const STATIC = ["vendor/chordsheetjs.min.js", "songs.js", "icons/"];
+const STATIC = ["vendor/chordsheetjs.min.js", "songs.js", "icons/", "art/"];
 
 self.addEventListener("install", (e) => {
   self.skipWaiting();

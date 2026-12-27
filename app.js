@@ -3376,7 +3376,7 @@ const APP_NAME = "New Hope Band";
     $("theme-btn").setAttribute("aria-checked", String(t !== "light"));
     document
       .querySelector('meta[name="theme-color"]')
-      .setAttribute("content", "#0f2a48");
+      .setAttribute("content", "#463e80");
     store.set("theme", t);
   }
 
