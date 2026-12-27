@@ -574,7 +574,10 @@
       ul.list li:active {
         background: var(--surface-2);
       }
-      @media (hover: hover) {
+      ul.list li.swiping {
+        background: none; /* a swipe is not a press: only the panel speaks */
+      }
+      @media (hover: hover) and (pointer: fine) {
         ul.list li:hover {
           background: var(--accent-soft);
         }
@@ -2383,7 +2386,7 @@
         color: #fff;
         border-color: var(--danger);
       }
-      @media (hover: hover) {
+      @media (hover: hover) and (pointer: fine) {
         #ed-delete:hover {
           background: var(--danger);
           color: #fff;
@@ -2603,7 +2606,7 @@
       .sheet .chord:not(:empty) {
         cursor: pointer;
       }
-      @media (hover: hover) {
+      @media (hover: hover) and (pointer: fine) {
         .sheet .chord:not(:empty):hover {
           text-decoration: underline dotted;
           text-underline-offset: 3px;
@@ -3050,7 +3053,7 @@
           <div class="group">
             <div class="opt">
               <span class="opt-text">New Hope Band songbook<small>by Avdey Axonov &middot; <a href="LICENSE">MIT License</a></small></span>
-              <span class="opt-val" id="ver">build 110</span>
+              <span class="opt-val" id="ver">build 111</span>
             </div>
           </div>
         </section>
