@@ -284,6 +284,9 @@
       textarea {
         font-family: inherit;
       }
+      /* BUTTONS NEVER USE GRID. Older Safari ignores display:grid on a <button>
+         and lays it out as a plain block, so the icon hugs the left edge
+         (WebKit bug 209656). Flex on a button works there since Safari 11. */
       /* Fixed-size round buttons. iOS gives every <button> 1em of side padding,
          which leaves a 44px circle with about 7px of content width, so the 19px
          icon overflowed to the RIGHT and sat off-centre (seen on an iPad). */
@@ -329,7 +332,7 @@
         display: none;
       }
       html.is-admin #add-btn {
-        display: grid;
+        display: flex;
       }
       #theme-btn .ico-sun,
       html[data-theme="dark"] #theme-btn .ico-moon {
@@ -381,8 +384,9 @@
         border-radius: var(--r-pill);
         font-size: 1.1rem;
         cursor: pointer;
-        display: grid;
-        place-items: center;
+        display: flex; /* not grid: see "buttons never use grid" */
+        align-items: center;
+        justify-content: center;
         line-height: 0;
         transition:
           transform var(--t-fast) var(--ease),
@@ -434,10 +438,11 @@
         line-height: 1;
         cursor: pointer;
         display: none;
-        place-items: center;
+        align-items: center;
+        justify-content: center;
       }
       .search-clear.show {
-        display: grid;
+        display: flex;
       }
       .search-clear:active {
         transform: translateY(-50%) scale(0.9);
@@ -730,8 +735,9 @@
         color: var(--on-accent);
         width: 44px;
         height: 44px;
-        display: grid;
-        place-items: center;
+        display: flex; /* not grid: see "buttons never use grid" */
+        align-items: center;
+        justify-content: center;
         cursor: pointer;
       }
       .row-shade .row-shade-btn svg {
@@ -903,8 +909,9 @@
         color: var(--text);
         font-size: 1.1rem;
         font-weight: 700;
-        display: grid;
-        place-items: center;
+        display: flex; /* not grid: see "buttons never use grid" */
+        align-items: center;
+        justify-content: center;
         line-height: 0;
         cursor: pointer;
       }
@@ -992,8 +999,9 @@
         color: var(--on-accent);
         box-shadow: var(--elev-1);
         cursor: pointer;
-        display: grid;
-        place-items: center;
+        display: flex; /* not grid: see "buttons never use grid" */
+        align-items: center;
+        justify-content: center;
         pointer-events: auto;
         transition: transform var(--t-fast) var(--ease);
       }
@@ -1310,8 +1318,9 @@
         font-size: 1.1rem;
         line-height: 0;
         cursor: pointer;
-        display: grid;
-        place-items: center;
+        display: flex; /* not grid: see "buttons never use grid" */
+        align-items: center;
+        justify-content: center;
         transition: transform var(--t-fast) var(--ease);
       }
       .row-add.in {
@@ -1340,8 +1349,9 @@
         color: var(--text);
         opacity: 0.92;
         cursor: pointer;
-        display: grid;
-        place-items: center;
+        display: flex; /* not grid: see "buttons never use grid" */
+        align-items: center;
+        justify-content: center;
         box-shadow: var(--elev-1);
         transition: transform var(--t-fast) var(--ease);
       }
@@ -1362,8 +1372,9 @@
         background: transparent;
         color: var(--muted);
         cursor: pointer;
-        display: grid;
-        place-items: center;
+        display: flex; /* not grid: see "buttons never use grid" */
+        align-items: center;
+        justify-content: center;
         line-height: 0;
       }
       .row-fav svg {
@@ -1411,8 +1422,9 @@
         line-height: 0;
         cursor: grab;
         touch-action: none;
-        display: grid;
-        place-items: center;
+        display: flex; /* not grid: see "buttons never use grid" */
+        align-items: center;
+        justify-content: center;
       }
       .row-drag svg {
         width: 20px;
@@ -1602,8 +1614,9 @@
         font-size: 1rem;
         line-height: 1;
         cursor: pointer;
-        display: grid;
-        place-items: center;
+        display: flex; /* not grid: see "buttons never use grid" */
+        align-items: center;
+        justify-content: center;
       }
       .setbtn:active {
         background: var(--accent);
@@ -1628,8 +1641,9 @@
         line-height: 0;
         cursor: pointer;
         flex: none;
-        display: grid;
-        place-items: center;
+        display: flex; /* not grid: see "buttons never use grid" */
+        align-items: center;
+        justify-content: center;
       }
       .row-remove:active {
         background: var(--accent-soft);
@@ -1819,8 +1833,9 @@
         border-radius: var(--r-pill);
         font-size: 1.1rem;
         cursor: pointer;
-        display: grid;
-        place-items: center;
+        display: flex; /* not grid: see "buttons never use grid" */
+        align-items: center;
+        justify-content: center;
       }
       .ed-icon svg {
         width: 16px;
@@ -2063,8 +2078,9 @@
         background: transparent;
         color: var(--muted);
         cursor: pointer;
-        display: grid;
-        place-items: center;
+        display: flex; /* not grid: see "buttons never use grid" */
+        align-items: center;
+        justify-content: center;
         border-radius: var(--r-md);
       }
       .pw-toggle svg {
@@ -2314,8 +2330,9 @@
         border-radius: var(--r-pill);
         background: var(--surface);
         color: var(--muted);
-        display: grid;
-        place-items: center;
+        display: flex; /* not grid: see "buttons never use grid" */
+        align-items: center;
+        justify-content: center;
         line-height: 0;
         cursor: pointer;
       }
@@ -2603,7 +2620,7 @@
         <footer class="appfoot">
           New Hope Band &middot; by Avdey Axonov &middot;
           <a href="LICENSE">MIT&nbsp;License</a>
-          &middot; <span id="ver">build 105</span>
+          &middot; <span id="ver">build 106</span>
         </footer>
       </div>
 
