@@ -24,15 +24,14 @@ const APP_NAME = "New Hope Band";
   const titleEl = $("song-title"),
     keylineEl = $("keyline"),
     sheetEl = $("sheet");
-  const keyNowEl = $("key-now"),
-    langTabsEl = $("lang-tabs");
+  const langTabsEl = $("lang-tabs");
 
   // ---- state ----
   let songs = []; // normalized songs (see normalize())
   let current = null; // open song index
   let vi = 0; // open version index
   let delta = 0; // transpose offset for the open version
-  let listMode = "all"; // "all" | "set"
+  let listMode = "all"; // "all" | "fav" | "set" | "settings"
   let listScrollY = 0; // remember scroll position in the list
   let currentMatches = []; // songs currently shown in the list (nav source)
   let navList = []; // song objects to swipe through
@@ -93,28 +92,14 @@ const APP_NAME = "New Hope Band";
     document.documentElement.classList.toggle("is-admin", inn);
     const editBtn = $("edit-btn");
     if (editBtn) editBtn.classList.toggle("hidden", !inn);
-    const si = $("fab-signin");
-    if (si) {
-      // Label only -- the signed-in email is deliberately NOT rendered here. It
-      // is noise in a controls panel; the aria-label below still carries the
-      // identity for assistive tech.
-      $("fab-signin-label").textContent = inn ? "Sign out" : "Sign in";
-      $("fab-auth-btn").setAttribute(
-        "aria-label",
-        inn ? "Sign out" : "Sign in as an administrator",
-      );
-    }
-    // list-header padlock: accented + relabelled while signed in, so the session
-    // is visible from the screen the app opens on
+    // Settings > Editing songs: say who is signed in, and offer the one action
     const la = $("list-auth-btn");
     if (la) {
-      // The open/closed shackle is chosen by CSS off html.is-admin (set before
-      // first paint), so there is nothing to swap here.
-      const lbl = inn
-        ? "Signed in as " + store.get("sb_email", "admin") + " - tap to sign out"
-        : "Sign in to edit songs";
-      la.setAttribute("aria-label", lbl);
-      la.title = lbl;
+      la.textContent = inn ? "Sign out" : "Sign in";
+      $("auth-title").textContent = inn ? "Signed in" : "Not signed in";
+      $("auth-sub").textContent = inn
+        ? store.get("sb_email", "admin")
+        : "Only editors need to sign in";
     }
   }
   function sbHeaders(extra) {
@@ -1639,7 +1624,10 @@ const APP_NAME = "New Hope Band";
     const n = getSet().length;
     countEl && (countEl.dataset.set = n);
     const badge = $("set-count");
-    if (badge) badge.textContent = n;
+    if (badge) {
+      badge.textContent = n;
+      badge.classList.toggle("zero", n === 0);
+    }
     const clear = $("set-clear");
     if (clear) {
       const empty = n === 0;
@@ -1660,7 +1648,6 @@ const APP_NAME = "New Hope Band";
   // ---- list ----
   let lastFilter = "";
   let activeTag = "";
-  let favOnly = false;
   // ---- favorites (per device) ----
   function getFavs() {
     try {
@@ -1691,7 +1678,9 @@ const APP_NAME = "New Hope Band";
   }
   function updateFavBtn() {
     if (current === null) return;
-    $("fav-btn").classList.toggle("on", favHas(songs[current].title));
+    const on = favHas(songs[current].title);
+    $("fav-btn").classList.toggle("on", on);
+    $("fav-btn").setAttribute("aria-pressed", String(on));
   }
   // circle-of-fifths hue for a key: C=0, G=30, D=60 ... F=330. Minor keys take
   // the hue of their RELATIVE MAJOR (Am -> C) so they read as siblings - which
@@ -1728,8 +1717,8 @@ const APP_NAME = "New Hope Band";
     const el = $("swipe-hint");
     if (!el) return;
     el.textContent = inSet
-      ? "Press and hold a song to reorder"
-      : "Swipe left or right for set & favourite";
+      ? "Hold a song to reorder"
+      : "Swipe right to favorite";
     el.classList.toggle("hidden", !show);
   }
 
@@ -1817,6 +1806,7 @@ const APP_NAME = "New Hope Band";
 
   function renderList(filter = lastFilter) {
     lastFilter = filter;
+    if (listMode === "settings") return; // nothing to list on that tab
     const q = deaccent(filter.trim().toLowerCase());
 
     // base list depends on the active tab. Universal search: a query searches
@@ -1832,11 +1822,12 @@ const APP_NAME = "New Hope Band";
     } else {
       base = songs;
       if (listMode === "all") {
-        if (favOnly) base = base.filter((s) => favHas(s.title));
         if (activeTag)
           base = base.filter((s) =>
             (s.tags || []).some((t) => t.toLowerCase() === activeTag),
           );
+      } else if (listMode === "fav" && !q) {
+        base = base.filter((s) => favHas(s.title));
       }
     }
     renderTagBar();
@@ -1851,20 +1842,26 @@ const APP_NAME = "New Hope Band";
     // only where the gesture exists: All view (Set rows use remove/drag instead)
     // Set view only offers reordering when the list is unfiltered -- a filtered
     // order does not map onto the stored set -- so do not teach it during a search.
-    syncSwipeHint(matches.length > 0 && (!setView || !q), setView);
+    syncSwipeHint(
+      matches.length > 0 && (setView || (listMode === "all" && !q)),
+      setView,
+    );
 
     if (!matches.length) {
       let msg;
       if (setView && !getSet().length) {
         msg =
-          "<strong>No songs in this set yet</strong><span>Open any song and tap <b>Set</b> to add it to your running order.</span>";
+          "<strong>No songs in this set yet</strong><span>Go to <b>Songs</b> and tap <b>+</b> next to a song to add it.</span>";
+      } else if (listMode === "fav" && !q) {
+        msg =
+          "<strong>No favorites yet</strong><span>Open a song and tap the star to keep it here.</span>";
       } else if (q) {
         msg =
           "<strong>Nothing found for &ldquo;" + escapeHtml(filter) +
           "&rdquo;</strong><span>Try part of a title, or a line from the lyrics.</span>";
       } else {
         msg =
-          "<strong>Your songbook is empty</strong><span>Tap <b>+</b> in the header to add your first song.</span>";
+          "<strong>Your songbook is empty</strong><span>Sign in under <b>Settings</b>, then tap <b>Add song</b>.</span>";
       }
       listEl.innerHTML = '<div class="empty">' + msg + "</div>";
       return;
@@ -1956,9 +1953,15 @@ const APP_NAME = "New Hope Band";
           e.stopPropagation();
           favToggle(s.title);
           fav.classList.toggle("on", favHas(s.title));
-          renderTagBar();
+          if (!favHas(s.title)) leaveFavTab();
         });
         dActions.appendChild(fav);
+        // un-favouriting on the Favorites tab removes the row, after a beat so
+        // the star is seen to empty before the row goes
+        const leaveFavTab = () => {
+          if (listMode === "fav" && !lastFilter) setTimeout(renderList, 650);
+        };
+        li._leaveFavTab = leaveFavTab;
         const add = document.createElement("button");
         const inSet = setHas(s.title);
         add.className = "row-add" + (inSet ? " in" : "");
@@ -1967,11 +1970,17 @@ const APP_NAME = "New Hope Band";
         add.addEventListener("click", (e) => {
           e.stopPropagation();
           setToggle(s.title);
-          const now = setHas(s.title);
-          add.classList.toggle("in", now);
-          add.innerHTML = now ? ICON_CHECK : ICON_PLUS;
-          add.setAttribute("aria-label", now ? "Remove from set" : "Add to set");
+          li._syncAdd();
         });
+        // the + on the row and the one behind the swipe always agree
+        li._syncAdd = () => {
+          const now = setHas(s.title);
+          [add, ab2].forEach((b) => {
+            b.classList.toggle("in", now);
+            b.innerHTML = now ? ICON_CHECK : ICON_PLUS;
+            b.setAttribute("aria-label", now ? "Remove from set" : "Add to set");
+          });
+        };
         dActions.appendChild(add);
         content.appendChild(dActions);
       }
@@ -2024,10 +2033,7 @@ const APP_NAME = "New Hope Band";
         const leftBtn = li.querySelector(".row-shade-left .row-shade-btn");
         const doAdd = () => {
           setToggle(s.title);
-          const now = setHas(s.title);
-          rightBtn.classList.toggle("in", now);
-          rightBtn.innerHTML = now ? ICON_CHECK : ICON_PLUS;
-          rightBtn.setAttribute("aria-label", now ? "Remove from set" : "Add to set");
+          li._syncAdd();
         };
         const doFav = () => {
           favToggle(s.title);
@@ -2046,20 +2052,7 @@ const APP_NAME = "New Hope Band";
           } else if (!on && mark) {
             mark.remove();
           }
-          renderTagBar();
-          // While the Favourites filter is active, un-favouriting must actually
-          // remove the row -- otherwise the list keeps showing a song that no
-          // longer matches the filter. Deferred past the spring-back so the
-          // rebuild never yanks the row out mid-animation.
-          if (favOnly && !on)
-            setTimeout(() => {
-              // removing the LAST favourite would leave an empty filtered list
-              // staring back at you -- drop the filter and land on All songs
-              if (!songs.some((x) => favHas(x.title))) favOnly = false;
-              renderList();
-              // longer than the spring-back on purpose: the row should be seen
-              // to un-star before it disappears, not vanish under your thumb
-            }, 650);
+          if (!on) li._leaveFavTab();
         };
         rightBtn.addEventListener("click", (e) => {
           e.stopPropagation();
@@ -2085,14 +2078,13 @@ const APP_NAME = "New Hope Band";
   // tag filter chips (All view): tap a tag to filter, tap again to clear
   function renderTagBar() {
     const bar = $("tag-bar");
-    if (listMode === "set") {
+    if (listMode !== "all") {
       bar.classList.add("hidden");
       return;
     }
     const all = new Set();
     songs.forEach((s) => (s.tags || []).forEach((t) => all.add(t)));
-    const hasFavs = getFavs().length > 0;
-    if (!all.size && !hasFavs) {
+    if (!all.size) {
       bar.classList.add("hidden");
       return;
     }
@@ -2101,24 +2093,13 @@ const APP_NAME = "New Hope Band";
     // "All": always first, the clear-any-filter control. Highlighted (and the
     // only highlighted chip) precisely when nothing else is selected.
     const ab = document.createElement("button");
-    ab.className = "chip" + (!activeTag && !favOnly ? " active" : "");
+    ab.className = "chip" + (!activeTag ? " active" : "");
     ab.textContent = "All";
     ab.addEventListener("click", () => {
       activeTag = "";
-      favOnly = false;
       renderList();
     });
     bar.appendChild(ab);
-    if (hasFavs) {
-      const fb = document.createElement("button");
-      fb.className = "chip" + (favOnly ? " active" : "");
-      fb.textContent = "★ Favorites";
-      fb.addEventListener("click", () => {
-        favOnly = !favOnly;
-        renderList();
-      });
-      bar.appendChild(fb);
-    }
     [...all]
       .sort((a, b) => a.localeCompare(b))
       .forEach((t) => {
@@ -2136,14 +2117,29 @@ const APP_NAME = "New Hope Band";
 
 
   let listInited = false;
+  const TABS = ["all", "fav", "set", "settings"]; // left to right, as on screen
+  function closeSetMenu() {
+    $("set-menu").classList.add("hidden");
+    $("set-more").setAttribute("aria-expanded", "false");
+  }
   function setListMode(mode) {
+    if (!TABS.includes(mode)) mode = "all";
     const changed = listInited && mode !== listMode;
     listInited = true;
     listMode = mode;
-    store.set("listmode", mode); // remembered across refresh
-    $("tab-all").classList.toggle("active", mode === "all");
-    $("tab-set").classList.toggle("active", mode === "set");
+    const settings = mode === "settings";
+    // Settings is a visit, not a place to come back to after a refresh
+    if (!settings) store.set("listmode", mode);
+    TABS.forEach((m) => {
+      const t = $("tab-" + m);
+      t.classList.toggle("active", m === mode);
+      if (m === mode) t.setAttribute("aria-current", "page");
+      else t.removeAttribute("aria-current");
+    });
+    closeSetMenu();
     $("set-bar").classList.toggle("hidden", mode !== "set");
+    $("settings-view").classList.toggle("hidden", !settings);
+    listView.classList.toggle("on-settings", settings);
     // clear any leftover search so the tab shows its full list (a stale filter
     // could otherwise hide newly-added songs until a reload)
     searchEl.value = "";
@@ -2151,15 +2147,15 @@ const APP_NAME = "New Hope Band";
     if (sc) sc.classList.remove("show");
     lastFilter = "";
     activeTag = "";
-    favOnly = false;
     if (mode === "set") renderSetBar();
     updateSetCount();
     renderList();
     // slide/fade the list when actually switching tabs (Set = from the right,
     // All = from the left), so tap and swipe both feel directional
     if (changed) {
-      const cls = mode === "set" ? "list-anim-next" : "list-anim-prev";
-      const anim = [listEl, $("set-bar"), $("tag-bar")].filter(Boolean);
+      window.scrollTo(0, 0);
+      const cls = "list-anim-next";
+      const anim = [listEl, $("set-bar"), $("tag-bar"), $("settings-view")];
       anim.forEach((el) => {
         if (el.classList.contains("hidden")) return;
         el.classList.remove("list-anim-next", "list-anim-prev");
@@ -2217,7 +2213,12 @@ const APP_NAME = "New Hope Band";
     s.versions.forEach((v, i) => {
       const b = document.createElement("button");
       b.className = "lang-tab" + (i === vi ? " active" : "");
-      b.textContent = v.lang || "Version " + (i + 1);
+      // short code (EN / UK): both languages fit beside the title on a phone
+      const full = v.lang || "Version " + (i + 1);
+      b.textContent = v.lang ? abbr(v.lang) : String(i + 1);
+      b.title = full;
+      b.setAttribute("aria-label", full);
+      b.setAttribute("aria-pressed", String(i === vi));
       b.addEventListener("click", () => {
         switchVersion(i);
       });
@@ -2315,7 +2316,6 @@ const APP_NAME = "New Hope Band";
     if (now) now = fixEnharmonic(now);
     const keyLbl =
       now || (delta === 0 ? "\u2014" : delta > 0 ? "+" + delta : String(delta));
-    keyNowEl.textContent = keyLbl;
     // quick-transpose bar (song header)
     $("qt-key").textContent = keyLbl;
     // the whole transpose state lives in the pill: the reset control becomes a
@@ -2354,7 +2354,7 @@ const APP_NAME = "New Hope Band";
     // show "save key" only when transposed on a saved (DB) song
     $("key-save").classList.toggle(
       "hidden",
-      delta === 0 || current === null || !(songs[current].uid || "").startsWith("g:"),
+      delta === 0 || current === null || !loggedIn() || !(songs[current].uid || "").startsWith("g:"),
     );
     scheduleFitColumns();
     // Tag each section paragraph with its family so the sheet can style it
@@ -2528,6 +2528,7 @@ const APP_NAME = "New Hope Band";
   function closeSong() {
     store.set("opensong", "");
     document.documentElement.classList.remove("stage");
+    $("stage-btn").setAttribute("aria-checked", "false");
     stopScroll();
     releaseWakeLock();
     current = null;
@@ -2889,9 +2890,9 @@ const APP_NAME = "New Hope Band";
   function applyChords() {
     const on = store.get("chords", "1") !== "0";
     sheetEl.classList.toggle("lyrics-only", !on);
-    const btn = $("chords-btn");
-    btn.classList.toggle("on", on);
-    btn.title = on ? "Chords on" : "Lyrics only";
+    // the same switch lives in Settings and in the song's Options
+    $("chords-btn").setAttribute("aria-checked", String(on));
+    $("set-chords").setAttribute("aria-checked", String(on));
     scheduleFitColumns();
   }
   function toggleChords() {
@@ -2908,9 +2909,9 @@ const APP_NAME = "New Hope Band";
     btn.innerHTML =
       (inSet ? ICON_CHECK : ICON_PLUS) +
       "<span>" +
-      (inSet ? "In set" : "Set") +
+      (inSet ? "In set" : "Add to set") +
       "</span>";
-    btn.title = inSet ? "In set" : "Add to set";
+    btn.setAttribute("aria-pressed", String(inSet));
   }
   function toggleSet() {
     if (current === null) return;
@@ -2922,11 +2923,13 @@ const APP_NAME = "New Hope Band";
   const fabWrap = $("fab-wrap");
   function openControls() {
     fabWrap.classList.add("open");
-    $("fab").setAttribute("aria-label", "Close controls");
+    $("fab").setAttribute("aria-expanded", "true");
+    $("fab-label").textContent = "Close";
   }
   function closeControls() {
     fabWrap.classList.remove("open");
-    $("fab").setAttribute("aria-label", "Open controls");
+    $("fab").setAttribute("aria-expanded", "false");
+    $("fab-label").textContent = "Options";
   }
   function toggleControls() {
     fabWrap.classList.contains("open") ? closeControls() : openControls();
@@ -2941,15 +2944,11 @@ const APP_NAME = "New Hope Band";
       size.toFixed(2) + "rem",
     );
     store.set("size", size.toFixed(2));
-    const now = $("size-now");
-    if (now) now.textContent = Math.round(size * 100) + "%";
+    document.querySelectorAll("[data-size-now]").forEach((el) => {
+      el.textContent = Math.round(size * 100) + "%";
+    });
     scheduleFitColumns();
   }
-  function resetSize() {
-    size = 1.0;
-    applySize();
-  }
-
   // ---- pinch-to-zoom the lyrics (two fingers, while a song is open) ----
   let pinchDist = 0,
     pinchSize = 1;
@@ -2985,21 +2984,15 @@ const APP_NAME = "New Hope Band";
   );
 
   // ---- theme ----
-  const ICON_SUN =
-    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>';
-  const ICON_MOON =
-    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>';
   function applyTheme(t) {
     document.documentElement.setAttribute("data-theme", t);
     // tell the browser the page is this scheme so phone "force dark" doesn't
     // override our light theme
     document.documentElement.style.colorScheme = t === "light" ? "light" : "dark";
-    // The icon for "what you'll switch TO" is chosen by CSS off data-theme (set
-    // before first paint). Swapping innerHTML here painted the markup's glyph
-    // first and replaced it a frame later -- that was the theme-button flash.
+    $("theme-btn").setAttribute("aria-checked", String(t !== "light"));
     document
       .querySelector('meta[name="theme-color"]')
-      .setAttribute("content", t === "light" ? "#f4efe5" : "#0d0e12");
+      .setAttribute("content", t === "light" ? "#f7f7f5" : "#101012");
     store.set("theme", t);
   }
 
@@ -3036,21 +3029,31 @@ const APP_NAME = "New Hope Band";
     }
     rafId = requestAnimationFrame(tick);
   }
+  function drawScrollBtn() {
+    scrollBtn.classList.toggle("on", scrolling);
+    scrollBtn.setAttribute("aria-pressed", String(scrolling));
+    scrollBtn.innerHTML = scrolling
+      ? ICON_PAUSE + "<span>Pause</span>"
+      : ICON_PLAY + "<span>Scroll</span>";
+  }
+  function setScrollMult(m) {
+    scrollMult = Math.min(4, Math.max(0.3, m));
+    store.set("scrollmult", String(scrollMult));
+    $("scroll-now").textContent = scrollMult.toFixed(1) + "x";
+  }
   function startScroll() {
     if (scrolling) return;
     scrolling = true;
     scrollLastTs = 0;
     scrollAcc = 0;
-    scrollBtn.classList.add("on");
-    scrollBtn.innerHTML = ICON_PAUSE;
+    drawScrollBtn();
     progressEl.classList.add("scrolling");
     rafId = requestAnimationFrame(tick);
   }
   function stopScroll() {
     scrolling = false;
     if (rafId) cancelAnimationFrame(rafId);
-    scrollBtn.classList.remove("on");
-    scrollBtn.innerHTML = ICON_PLAY;
+    drawScrollBtn();
     progressEl.classList.remove("scrolling");
   }
 
@@ -3124,9 +3127,6 @@ const APP_NAME = "New Hope Band";
       if (current !== null) history.back();
       else window.scrollTo(0, 0);
     });
-    $("key-up").addEventListener("click", () => transpose(1));
-    $("key-down").addEventListener("click", () => transpose(-1));
-    $("key-reset").addEventListener("click", resetTranspose);
     $("key-save").addEventListener("click", bakeTranspose);
     // quick transpose in the song header (mirrors the FAB key controls)
     $("qt-up").addEventListener("click", () => transpose(1));
@@ -3147,7 +3147,6 @@ const APP_NAME = "New Hope Band";
       if (e.key === "Enter") saveChordEdit();
       if (e.key === "Escape") closeChordPop();
     });
-    $("size-reset").addEventListener("click", resetSize);
     $("add-btn").addEventListener("click", () => openEditor());
     $("ed-close").addEventListener("click", closeEditor);
     $("ed-save").addEventListener("click", saveEditor);
@@ -3222,20 +3221,10 @@ const APP_NAME = "New Hope Band";
       }
     });
     $("stage-btn").addEventListener("click", () => {
-      document.documentElement.classList.toggle("stage");
-      closeControls();
+      const on = document.documentElement.classList.toggle("stage");
+      $("stage-btn").setAttribute("aria-checked", String(on));
       scheduleFitColumns(); // stage mode scales the sheet 1.5x
     });
-    $("fab-auth-btn").addEventListener("click", async () => {
-      closeControls();
-      if (loggedIn()) {
-        logoutAdmin();
-      } else {
-        await promptLogin();
-      }
-    });
-    // the same door from the LIST header -- an admin lands on the list, not on a
-    // song, and should not have to open one just to sign in
     $("list-auth-btn").addEventListener("click", async () => {
       if (loggedIn()) {
         logoutAdmin();
@@ -3275,6 +3264,7 @@ const APP_NAME = "New Hope Band";
       { passive: true },
     );
     $("chords-btn").addEventListener("click", toggleChords);
+    $("set-chords").addEventListener("click", toggleChords);
     $("set-btn").addEventListener("click", toggleSet);
     $("fab").addEventListener("click", toggleControls);
     // clicks inside the control panel never close it (a button may swap its own
@@ -3287,20 +3277,28 @@ const APP_NAME = "New Hope Band";
       }
     });
     document.addEventListener("keydown", (e) => {
-      if (e.key === "Escape") closeControls();
+      if (e.key === "Escape") {
+        closeControls();
+        closeSetMenu();
+      }
       if (current === null) return;
       if (e.target.matches && e.target.matches("input, textarea, select")) return;
       if (e.key === "ArrowRight") gotoNav(1);
       if (e.key === "ArrowLeft") gotoNav(-1);
     });
-    $("tab-all").addEventListener("click", () => setListMode("all"));
-    $("tab-set").addEventListener("click", () => setListMode("set"));
+    TABS.forEach((m) =>
+      $("tab-" + m).addEventListener("click", () => {
+        // tapping the tab you are on goes back to the top, as in most apps
+        if (m === listMode) window.scrollTo(0, 0);
+        else setListMode(m);
+      }),
+    );
 
-    // Swipe the docked tab bar itself to switch All <-> Set. Deliberately bound
-    // to .list-tabs and NOT to the list container: build 71 removed a
+    // Swipe the docked tab bar itself to switch tabs. Deliberately bound
+    // to the tab bar and NOT to the list container: build 71 removed a
     // list-container swipe because it fought the per-row favourite/set swipe.
     // The tab bar carries no row gestures, so there is nothing to collide with.
-    const tabsEl = document.querySelector(".list-tabs");
+    const tabsEl = $("tabbar");
     if (tabsEl) {
       let tx = 0, ty = 0, tActive = false;
       tabsEl.addEventListener("touchstart", (e) => {
@@ -3314,8 +3312,8 @@ const APP_NAME = "New Hope Band";
         const dx = t.clientX - tx, dy = t.clientY - ty;
         // horizontal-dominant, and far enough to be intentional
         if (Math.abs(dx) < 45 || Math.abs(dx) <= Math.abs(dy)) return;
-        const next = dx < 0 ? "set" : "all";
-        if (next !== listMode) setListMode(next);
+        const next = TABS[TABS.indexOf(listMode) + (dx < 0 ? 1 : -1)];
+        if (next) setListMode(next);
       }, { passive: true });
     }
     $("set-clear").addEventListener("click", async () => {
@@ -3324,6 +3322,13 @@ const APP_NAME = "New Hope Band";
       clearSet();
       renderList();
     });
+    // the set's "More" menu: closes on a choice, a tap elsewhere, or Escape
+    $("set-more").addEventListener("click", (e) => {
+      e.stopPropagation();
+      const open = $("set-menu").classList.toggle("hidden") === false;
+      $("set-more").setAttribute("aria-expanded", String(open));
+    });
+    document.addEventListener("click", closeSetMenu);
     // named-set controls
     $("set-select").addEventListener("change", (e) => switchSet(e.target.value));
     $("set-new").addEventListener("click", async () => {
@@ -3416,25 +3421,19 @@ const APP_NAME = "New Hope Band";
       },
       { passive: true },
     );
-    $("size-up").addEventListener("click", () => {
-      size += 0.1;
-      applySize();
-    });
-    $("size-down").addEventListener("click", () => {
-      size -= 0.1;
-      applySize();
-    });
+    document.querySelectorAll("[data-size]").forEach((b) =>
+      b.addEventListener("click", () => {
+        size += parseFloat(b.dataset.size);
+        applySize();
+      }),
+    );
     scrollBtn.addEventListener("click", () =>
       scrolling ? stopScroll() : startScroll(),
     );
-    $("scroll-fast").addEventListener("click", () => {
-      scrollMult = Math.min(4, scrollMult * 1.15);
-      store.set("scrollmult", String(scrollMult));
-    });
-    $("scroll-slow").addEventListener("click", () => {
-      scrollMult = Math.max(0.3, scrollMult / 1.15);
-      store.set("scrollmult", String(scrollMult));
-    });
+    $("scroll-fast").addEventListener("click", () => setScrollMult(scrollMult * 1.15));
+    $("scroll-slow").addEventListener("click", () => setScrollMult(scrollMult / 1.15));
+    setScrollMult(scrollMult);
+    drawScrollBtn();
     window.addEventListener("popstate", () => {
       if (!$("editor").classList.contains("hidden")) {
         if (editorClosing) {
