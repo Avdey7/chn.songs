@@ -2393,6 +2393,11 @@ const APP_NAME = "New Hope Band";
       }
     });
 
+    sheetEl.querySelectorAll(".row").forEach((r) => {
+      const w = [...r.querySelectorAll(".lyrics")];
+      if (w.length && w.every((x) => !x.textContent.trim())) r.classList.add("no-words");
+    });
+
     let now = keyName(v.key, delta);
     if (now) now = fixEnharmonic(now);
     const keyLbl =
@@ -2414,7 +2419,6 @@ const APP_NAME = "New Hope Band";
       resetBtn.title = "Reset to original key" + orig;
     }
     showCapo(v);
-    buildSections();
     updateBpmDisplay(false);
     if (v.key) {
       const offset =
@@ -2631,7 +2635,6 @@ const APP_NAME = "New Hope Band";
     requestWakeLock();
     window.scrollTo(0, 0);
     progressEl.classList.remove("hidden");
-    markSection(); // measured only now: the song view was hidden until here
     updateProgress();
     animateSheet(dir);
   }
@@ -2689,7 +2692,6 @@ const APP_NAME = "New Hope Band";
     () => {
       if (current === null) return;
       updateProgress();
-      markSection();
     },
     { passive: true },
   );
@@ -2756,64 +2758,6 @@ const APP_NAME = "New Hope Band";
     $("quickbar").classList.toggle("has-capo", !!capo);
   }
 
-  // ---- sections: where you are in the song, and one tap to anywhere else ----
-  let sections = []; // [{ el, chip }]
-  function buildSections() {
-    const bar = $("sections");
-    bar.innerHTML = "";
-    secPinned = -1;
-    sections = [...sheetEl.querySelectorAll(".comment:not(.note)")].map((el) => {
-      const chip = document.createElement("button");
-      chip.className = "sec-chip";
-      const label = el.cloneNode(true);
-      label.querySelectorAll(".note-inline").forEach((n) => n.remove());
-      chip.textContent = label.textContent.replace(/\s*\(.*$/, "").replace(/\s+x\d+\s*$/i, "").trim();
-      chip.addEventListener("click", () => {
-        // near the end the page cannot bring a section to the top, so the tapped
-        // one stays marked until the reader scrolls by hand
-        secPinned = sections.findIndex((x) => x.chip === chip);
-        const y = el.getBoundingClientRect().top + window.scrollY - sectionLine() - 4;
-        glide(Math.max(0, y));
-      });
-      bar.appendChild(chip);
-      return { el, chip };
-    });
-    bar.classList.toggle("hidden", sections.length < 2);
-    markSection();
-  }
-  // just under whatever is stuck to the top (header + this bar; nothing on stage)
-  function sectionLine() {
-    const b = $("sections");
-    return b.classList.contains("hidden") ? 64 : (parseInt(getComputedStyle(b).top, 10) || 0) + b.offsetHeight + 8;
-  }
-  let secOn = -1,
-    secPinned = -1;
-  ["touchstart", "wheel", "keydown"].forEach((t) =>
-    window.addEventListener(
-      t,
-      (e) => {
-        if (!(e.target.closest && e.target.closest(".sections"))) secPinned = -1;
-      },
-      { passive: true },
-    ),
-  );
-  function markSection() {
-    if (!sections.length) return (secOn = -1);
-    const line = sectionLine() + 12;
-    let n = 0;
-    sections.forEach((x, i) => {
-      if (x.el.getBoundingClientRect().top <= line) n = i;
-    });
-    if (window.scrollY < 4) n = 0;
-    if (secPinned >= 0 && secPinned < sections.length) n = secPinned;
-    sections.forEach((x, i) => x.chip.classList.toggle("on", i === n));
-    if (n !== secOn) {
-      const c = sections[n].chip,
-        bar = $("sections");
-      bar.scrollLeft = c.offsetLeft - (bar.clientWidth - c.offsetWidth) / 2;
-    }
-    secOn = n;
-  }
   // our own short glide: native "smooth" is slow, and old Safari has none
   let glideId = 0;
   function glide(to) {
@@ -2836,7 +2780,7 @@ const APP_NAME = "New Hope Band";
     const atEnd = window.scrollY >= max - 2 || last <= window.innerHeight - 90;
     if (dir > 0 && atEnd) return gotoNav(1);
     if (dir < 0 && window.scrollY < 4) return gotoNav(-1);
-    const page = window.innerHeight - sectionLine() - 90; // keep a line or two in view
+    const page = window.innerHeight - 150; // keep a line or two in view
     glide(Math.min(max, Math.max(0, window.scrollY + dir * page)));
   }
 
