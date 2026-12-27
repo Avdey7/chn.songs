@@ -2050,6 +2050,7 @@ const APP_NAME = "New Hope Band";
       const tile = document.createElement("span");
       tile.className = "row-key-tile";
       tile.textContent = (s.key || "\u00B7").slice(0, 3);
+      wearSky(tile, s.key);
       content.appendChild(tile);
       // title split into primary + secondary (bilingual) lines
       const main = document.createElement("div");
@@ -2131,7 +2132,7 @@ const APP_NAME = "New Hope Band";
       li.appendChild(content);
       li.addEventListener("click", () => {
         if (li._suppressClick) return; // just finished a hold-to-reorder/swipe
-        openSong(s);
+        openFromRow(s, tile);
       });
       enableRowSwipe(li, s);
       syncRow(li, s);
@@ -2398,6 +2399,8 @@ const APP_NAME = "New Hope Band";
       now || (delta === 0 ? "\u2014" : delta > 0 ? "+" + delta : String(delta));
     // quick-transpose bar (song header)
     $("qt-key").textContent = keyLbl;
+    wearSky(songView, now || v.key);
+    titleEl.classList.toggle("long", titleEl.textContent.length > 22);
     // the whole transpose state lives in the pill: the reset control becomes a
     // +/- badge when transposed, and its tooltip/a11y label carry the original
     // key so it is never lost. Fixed 44x44 (a .qbtn) = constant height.
@@ -2547,6 +2550,28 @@ const APP_NAME = "New Hope Band";
     setTimeout(() => row.classList.remove("just-open"), 2400);
   }
   // open from the list: set up the swipe sequence from the current view
+  // which of the twelve skies a key wears; a minor key wears its relative major's
+  function wearSky(el, key) {
+    const m = /^([A-G])([#b]?)(m(?!aj))?/.exec(key || "C");
+    let pc = m ? { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 }[m[1]] : 0;
+    if (m) pc += m[2] === "#" ? 1 : m[2] === "b" ? -1 : 0;
+    const minor = !!(m && m[3]);
+    pc = (pc + (minor ? 3 : 0) + 12) % 12;
+    el.className = el.className.replace(/ ?\b(sky-\d+|minor)\b/g, "") + " sky-" + pc + (minor ? " minor" : "");
+  }
+  // the cover grows into the song's header, where the browser can do it
+  function openFromRow(song, tile) {
+    if (!document.startViewTransition || matchMedia("(prefers-reduced-motion: reduce)").matches)
+      return openSong(song);
+    const head = songView.querySelector(".title-row");
+    tile.style.viewTransitionName = "art";
+    const t = document.startViewTransition(() => {
+      tile.style.viewTransitionName = "";
+      head.style.viewTransitionName = "art";
+      openSong(song);
+    });
+    t.finished.finally(() => (head.style.viewTransitionName = ""));
+  }
   function openSong(song) {
     // push a history entry so the phone's Back gesture returns to the list
     // (instead of leaving the app); popstate closes the song.
@@ -2628,6 +2653,7 @@ const APP_NAME = "New Hope Band";
     if (!next) return;
     const two = splitTitle(next.title);
     $("next-key").textContent = (next.key || "\u00B7").slice(0, 3);
+    wearSky($("next-key"), next.key);
     $("next-pos").textContent = "Next in " + set.name;
     $("next-title").textContent = two ? two.a : next.title;
   }

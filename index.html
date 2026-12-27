@@ -2933,6 +2933,166 @@
       .pillbtn.danger {
         color: var(--danger);
       }
+      /* ================= THE LOOK: every key has its hour of the sky =================
+         Twelve skies around the circle of fifths, night to dawn to day. A song wears
+         its sky as cover art in the list and as the header of its own page. Colour
+         lives there and nowhere else: the page you read from stays quiet. */
+      :root { --s1: #14365f; --s2: #2c6cab; --s3: #9ccdf5; --sheet-r: 24px; }
+      .sky-0 { --s1: #14365f; --s2: #2c6cab; --s3: #9ccdf5; }
+      .sky-7 { --s1: #1c2f68; --s2: #4760b4; --s3: #b3bdff; }
+      .sky-2 { --s1: #2a2a68; --s2: #6553b2; --s3: #cbb4fa; }
+      .sky-9 { --s1: #38245f; --s2: #84489a; --s3: #efaadd; }
+      .sky-4 { --s1: #471f50; --s2: #a1467c; --s3: #ffadba; }
+      .sky-11 { --s1: #521e40; --s2: #b1475c; --s3: #ffbd9f; }
+      .sky-6 { --s1: #552530; --s2: #ae5341; --s3: #ffcf97; }
+      .sky-1 { --s1: #4a2c2e; --s2: #9a6236; --s3: #ffdf9c; }
+      .sky-8 { --s1: #3a2a4c; --s2: #875a7a; --s3: #f9c3b0; }
+      .sky-3 { --s1: #17404e; --s2: #2b7580; --s3: #a6eadf; }
+      .sky-10 { --s1: #123d57; --s2: #28759a; --s3: #a2e2f3; }
+      .sky-5 { --s1: #13385f; --s2: #2c70a5; --s3: #a6d6f8; }
+      .row-key-tile {
+        width: 50px;
+        height: 50px;
+        border-radius: 14px;
+        color: #ffffff;
+        font-size: 1.05rem;
+        letter-spacing: -0.02em;
+        background:
+          linear-gradient(107deg, transparent 0 68%, rgba(255, 255, 255, 0.13) 68% 75%, transparent 75% 84%, rgba(255, 255, 255, 0.13) 84% 91%, transparent 91%),
+          radial-gradient(circle 34px at 100% 0, var(--s3), transparent),
+          linear-gradient(200deg, var(--s2) 20%, var(--s1));
+        box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1), 0 4px 12px -4px rgba(4, 14, 28, 0.45);
+      }
+      .row-key-tile.minor {
+        background:
+          linear-gradient(107deg, transparent 0 68%, rgba(255, 255, 255, 0.09) 68% 75%, transparent 75% 84%, rgba(255, 255, 255, 0.09) 84% 91%, transparent 91%),
+          radial-gradient(circle 22px at 100% 0, var(--s3), transparent),
+          linear-gradient(200deg, var(--s1) 20%, #0b1a2e);
+      }
+      ul.list li { height: 70px; }
+      .row-content { gap: 14px; }
+      .row-main { border-bottom-color: transparent; box-shadow: 0 1px 0 -0.5px var(--border); }
+      ul.list li:last-child .row-main { box-shadow: none; }
+      .song-title { font-size: 1.06rem; }
+      .song-secondary { font-size: 0.86rem; }
+      .row-side { font-size: 0.75rem; letter-spacing: 0.03em; }
+
+      /* the page is a sheet laid over the sky */
+      #list-view header { padding-bottom: calc(var(--sheet-r) + 4px); }
+      #list-view.on-settings header { padding-bottom: calc(var(--sheet-r) + 2px); }
+      #list-view header::after { box-shadow: 0 4px 6px var(--bg); }
+      #list-view header::after,
+      .title-row::after {
+        content: "";
+        position: absolute;
+        left: 50%;
+        bottom: -1px;
+        width: 100vw;
+        height: var(--sheet-r);
+        margin-left: -50vw;
+        border-radius: var(--sheet-r) var(--sheet-r) 0 0;
+        background: var(--bg);
+      }
+      #list-view header::before {
+        background:
+          url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.8' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 .5 -.12'/></filter><rect width='160' height='160' filter='url(%23n)' opacity='.16'/></svg>"),
+          linear-gradient(107deg, transparent 0 calc(100% - 150px), rgba(255, 255, 255, 0.09) calc(100% - 150px) calc(100% - 134px), transparent calc(100% - 134px)),
+          linear-gradient(107deg, transparent 0 calc(100% - 102px), rgba(255, 255, 255, 0.09) calc(100% - 102px) calc(100% - 86px), transparent calc(100% - 86px)),
+          radial-gradient(ellipse 250px 130px at 100% 0, #d98a6a, rgba(196, 96, 104, 0.75) 38%, transparent 100%),
+          radial-gradient(ellipse 480px 260px at 96% 0, #8f4f80, #4b4684 48%, transparent 100%),
+          linear-gradient(180deg, #14365c, #0d2540);
+      }
+      .mark { width: 52px; height: 52px; margin: 0 -2px; }
+      .bar { padding: 10px 0; }
+      .brand { font-size: 1.45rem; letter-spacing: -0.025em; }
+      header .pillbtn.primary { box-shadow: 0 6px 18px -6px rgba(4, 12, 26, 0.6); }
+      #search { padding-top: 13px; padding-bottom: 13px; background: rgba(6, 18, 34, 0.32); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1); }
+      .tag-bar { padding-top: 6px; }
+
+      /* controls: tone instead of outlines */
+      .chip { border: 3px solid transparent; background-clip: padding-box; padding: 0 14px; color: var(--text); }
+      .tag-bar .chip.active { background-color: var(--primary); border-color: transparent; color: var(--on-accent); }
+      .qt, .qbpm, .stepper { border-color: transparent; }
+      .pillbtn, .group, .menu, .fab-panel, .next-song, #set-select { border-color: transparent; }
+      .set-actions .pillbtn, .group .pillbtn { background: var(--surface-2); }
+      #progress-fill { background: var(--on-brand); }
+      #set-select { background-color: var(--surface-2); }
+      .group { box-shadow: 0 1px 2px rgba(8, 24, 44, 0.05), 0 10px 30px -14px rgba(8, 24, 44, 0.16); }
+
+      /* tabs float over the page */
+      .tabbar {
+        left: 50%;
+        right: auto;
+        bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+        width: calc(100% - 32px);
+        max-width: 460px;
+        transform: translateX(-50%);
+        padding: 6px;
+        border: none;
+        border-radius: 30px;
+        background: var(--glass-bg);
+        -webkit-backdrop-filter: saturate(180%) blur(22px);
+        backdrop-filter: saturate(180%) blur(22px);
+        box-shadow: inset 0 0 0 1px var(--glass-border), 0 14px 34px -10px rgba(4, 14, 28, 0.42);
+      }
+      .tab { border-radius: 24px; min-height: 52px; font-size: 0.75rem; }
+      .tab.active { background: var(--tab-on); }
+      .tab.active::before { content: none; }
+      :root { --tab-on: rgba(160, 200, 245, 0.16); }
+      [data-theme="light"] { --tab-on: rgba(15, 42, 72, 0.09); }
+      @supports (color: color-mix(in srgb, red 50%, transparent)) {
+        .tabbar { background: color-mix(in srgb, var(--surface) 78%, transparent); }
+      }
+      #list-view { padding-bottom: calc(104px + env(safe-area-inset-bottom, 0px)); }
+      .toast { bottom: calc(92px + env(safe-area-inset-bottom, 0px)); }
+
+      /* the song opens under its own sky */
+      #song-view header::before,
+      .title-row::before {
+        background:
+          url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.8' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 .5 -.12'/></filter><rect width='160' height='160' filter='url(%23n)' opacity='.16'/></svg>"),
+          linear-gradient(107deg, transparent 0 calc(100% - 128px), rgba(255, 255, 255, 0.08) calc(100% - 128px) calc(100% - 110px), transparent calc(100% - 110px)),
+          linear-gradient(107deg, transparent 0 calc(100% - 74px), rgba(255, 255, 255, 0.08) calc(100% - 74px) calc(100% - 56px), transparent calc(100% - 56px)),
+          radial-gradient(ellipse 230px 120px at 100% 0, var(--s3), transparent),
+          radial-gradient(ellipse 560px 250px at 100% 0, var(--s2), var(--s1));
+        background-size: 160px 160px, 100% var(--hero), 100% var(--hero), 100% var(--hero), 100% var(--hero);
+        background-repeat: repeat, no-repeat, no-repeat, no-repeat, no-repeat;
+      }
+      #song-view { --hero: calc(152px + env(safe-area-inset-top, 0px)); }
+      .title-row::before {
+        background-position: 0 calc(-58px - env(safe-area-inset-top, 0px));
+      }
+      .title-row { height: 94px; padding-bottom: calc(var(--sheet-r) + 12px); align-items: flex-end; margin-bottom: 6px; }
+      .song-view h1 { font-size: 1.75rem; height: calc(1.75rem * 1.2); letter-spacing: -0.03em; }
+      @media (max-width: 480px) {
+        .song-view h1.long { font-size: 1.3rem; height: calc(1.3rem * 1.2); margin-bottom: 4px; }
+      }
+      .title-row .lang-tabs, #song-view header .iconbtn, #song-view header .back, #song-view header .pillbtn:not(.on) {
+        background: rgba(6, 18, 34, 0.42);
+      }
+      .sections { border-bottom: none; box-shadow: 0 1px 0 -0.5px var(--border); }
+      .sec-chip.on::after { height: 4px; border-radius: 4px 4px 0 0; }
+      .sheet .paragraph.sec-chorus {
+        margin-top: 14px;
+        margin-bottom: 14px;
+        padding: 4px 14px 14px;
+        border-radius: 18px;
+      }
+      .sheet .paragraph.sec-chorus::before { content: none; }
+      .sheet .paragraph.sec-bridge { border-left: none; padding: 0; }
+      .songbar { border: none; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12), 0 14px 34px -8px rgba(4, 14, 28, 0.5); }
+      html.stage #song-view header::before,
+      html.stage .title-row::before { background: #000000; }
+      @media (max-width: 380px) { .bar .brand { font-size: 1.15rem; letter-spacing: -0.03em; } }
+      html.no-flex-gap .row-content > * + * { margin-left: 14px; }
+      @media print { .title-row::after { display: none; } }
+
+      /* a tapped cover opens into the song */
+      ::view-transition-group(art) { animation-duration: 0.36s; animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1); }
+      ::view-transition-old(art), ::view-transition-new(art) { height: 100%; object-fit: cover; object-position: 0 0; }
+      ::view-transition-old(art) { animation-duration: 0.1s; }
+      ::view-transition-old(root) { animation-duration: 0.08s; }
+      ::view-transition-new(root) { animation-duration: 0.24s; }
     </style>
   </head>
   <body>
@@ -2947,7 +3107,7 @@
       <div id="list-view">
         <header>
           <div class="bar">
-            <img class="mark" id="mark" src="icons/icon-192.png" alt="" />
+            <img class="mark" id="mark" src="icons/logo-white.png" alt="" />
             <h1 class="brand" id="brand">New Hope Band</h1>
             <span class="count" id="count"></span>
             <button class="pillbtn primary" id="add-btn" aria-label="Add song">
@@ -3053,7 +3213,7 @@
           <div class="group">
             <div class="opt">
               <span class="opt-text">New Hope Band songbook<small>by Avdey Axonov &middot; <a href="LICENSE">MIT License</a></small></span>
-              <span class="opt-val" id="ver">build 111</span>
+              <span class="opt-val" id="ver">build 112</span>
             </div>
           </div>
         </section>
