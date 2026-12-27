@@ -1036,8 +1036,90 @@
         display: flex;
         align-items: center;
         gap: 10px;
-        flex-wrap: wrap;
-        margin: 0 0 10px;
+        margin: 0 0 8px; /* one row always: a capo or a reset must not push the song down */
+      }
+      .qcapo {
+        appearance: none;
+        flex: none;
+        height: var(--ctl-h-lg);
+        padding: 0 14px;
+        border: 1px solid var(--accent);
+        border-radius: var(--r-pill);
+        background: var(--accent-soft);
+        color: var(--accent);
+        font-size: 0.9rem;
+        font-weight: 600;
+        white-space: nowrap;
+        cursor: pointer;
+      }
+      @media (max-width: 480px) {
+        .has-capo .qlbl {
+          display: none;
+        }
+        .has-capo .qbpm {
+          width: 60px;
+        }
+      }
+      @media (max-width: 380px) {
+        .has-capo .qbtn {
+          width: 40px;
+        }
+        .has-capo .qkey {
+          min-width: 32px;
+        }
+        .has-capo .qcapo {
+          padding: 0 10px;
+        }
+        .has-capo {
+          gap: 6px;
+        }
+      }
+      /* the map of the song: sticks under the header while you read */
+      .sections {
+        position: sticky;
+        top: calc(58px + env(safe-area-inset-top, 0px)); /* the header's height */
+        z-index: 10;
+        display: flex;
+        margin: 0 calc(-1 * var(--sp-4));
+        padding: 0 6px; /* + the chip's own 10px = the text edge of the page */
+        background: var(--bg);
+        border-bottom: 1px solid var(--border);
+        overflow-x: auto;
+        scrollbar-width: none;
+        -webkit-overflow-scrolling: touch;
+      }
+      .sections::-webkit-scrollbar {
+        display: none;
+      }
+      .sec-chip {
+        appearance: none;
+        flex: none;
+        position: relative;
+        height: 44px;
+        min-width: 44px;
+        padding: 0 10px;
+        border: none;
+        background: transparent;
+        color: var(--muted);
+        font-size: 0.9rem;
+        font-weight: 600;
+        white-space: nowrap;
+        cursor: pointer;
+      }
+      .sec-chip.on {
+        color: var(--text);
+      }
+      .sec-chip.on::after {
+        content: "";
+        position: absolute;
+        left: 10px;
+        right: 10px;
+        bottom: 0;
+        height: 3px;
+        background: var(--accent);
+      }
+      html.stage .sections {
+        display: none;
       }
       .qt {
         display: inline-flex;
@@ -2482,6 +2564,7 @@
         #song-view header,
         .song-header,
         #quickbar,
+        .sections,
         #totop,
         .lang-tabs,
         .title-row::before,
@@ -2682,12 +2765,11 @@
       html.no-flex-gap .ed-fields > * {
         margin: 0 8px 8px 0;
       }
-      html.no-flex-gap .quickbar > *,
+      html.no-flex-gap .quickbar > * + * {
+        margin-left: 10px;
+      }
       html.no-flex-gap .ed-import-row > * {
         margin: 0 10px 10px 0;
-      }
-      html.no-flex-gap .quickbar {
-        margin: 0 -10px 0 0;
       }
       html.no-flex-gap .editor-card .ed-fields {
         margin-right: -8px;
@@ -2701,6 +2783,171 @@
       .editor textarea::placeholder {
         color: var(--muted);
         opacity: 1;
+      }
+
+      /* ---------- place chords by tapping ---------- */
+      .placer {
+        position: fixed;
+        top: 0;
+        right: 0;
+        bottom: 0;
+        left: 0;
+        z-index: 62;
+        display: flex;
+        flex-direction: column;
+        background: var(--bg);
+      }
+      .placer-head {
+        flex: none;
+        display: flex;
+        align-items: center;
+        padding: calc(8px + env(safe-area-inset-top, 0px)) 16px 8px;
+        background: var(--brand);
+        color: var(--on-brand);
+      }
+      .placer-head strong {
+        flex: 1;
+        text-align: center;
+        font-family: "Montserrat", "Inter", sans-serif;
+        font-weight: 800;
+      }
+      .placer-head .pillbtn {
+        background: var(--brand-well);
+        border-color: transparent;
+        color: var(--on-brand);
+      }
+      .placer-head .pillbtn.primary {
+        background: var(--on-brand);
+        color: var(--brand);
+      }
+      .pillbtn:disabled {
+        opacity: 0.45;
+      }
+      .placer-body {
+        flex: 1;
+        min-height: 0;
+        overflow-y: auto;
+        -webkit-overflow-scrolling: touch;
+        padding: 8px 16px 40px;
+        width: 100%;
+        max-width: var(--maxw);
+        margin: 0 auto;
+      }
+      .pl-label {
+        margin: 18px 0 4px;
+        font-family: "Montserrat", "Inter", sans-serif;
+        font-weight: 800;
+        font-size: 1.1rem;
+      }
+      .pl-line {
+        padding: 2px 0;
+      }
+      .pl-seg {
+        appearance: none;
+        display: inline-block;
+        min-width: 12px;
+        padding: 0;
+        border: none;
+        border-radius: 6px;
+        background: transparent;
+        color: var(--text);
+        font-size: 1.1rem;
+        line-height: 1.35;
+        text-align: left;
+        vertical-align: bottom;
+        white-space: pre;
+        cursor: pointer;
+      }
+      .pl-seg b,
+      .pl-seg span {
+        display: block;
+        min-height: 1.35em;
+      }
+      .pl-seg b {
+        padding-right: 6px;
+        font-family: "JetBrains Mono", monospace;
+        font-size: 1rem;
+        color: var(--accent);
+      }
+      .pl-seg.end {
+        min-width: 32px;
+        text-align: center;
+        color: var(--muted);
+      }
+      .pl-seg.sel {
+        background: var(--accent);
+        color: var(--on-accent);
+      }
+      .pl-seg.sel b {
+        color: var(--on-accent);
+      }
+      .placer-pal {
+        flex: none;
+        padding: 10px 16px calc(12px + env(safe-area-inset-bottom, 0px));
+        background: var(--surface);
+        border-top: 1px solid var(--border);
+      }
+      .placer-pal > * {
+        max-width: var(--maxw);
+        margin: 0 auto;
+      }
+      .pl-tip {
+        color: var(--muted);
+        font-size: 0.9rem;
+        text-align: center;
+      }
+      .pl-chords {
+        display: flex;
+        flex-wrap: wrap;
+        margin: 0 -8px 0 0;
+      }
+      .pl-chords button {
+        appearance: none;
+        min-width: 56px;
+        height: 48px;
+        margin: 0 8px 8px 0;
+        padding: 0 12px;
+        border: none;
+        border-radius: var(--r-md);
+        background: var(--surface-2);
+        color: var(--text);
+        font-family: "JetBrains Mono", monospace;
+        font-size: 1.1rem;
+        font-weight: 700;
+        cursor: pointer;
+      }
+      .pl-chords button.on {
+        background: var(--accent);
+        color: var(--on-accent);
+      }
+      .pl-row {
+        display: flex;
+        align-items: center;
+      }
+      .pl-row input {
+        flex: 1;
+        min-width: 0;
+        height: 44px;
+        padding: 0 14px;
+        border: 1px solid var(--border);
+        border-radius: var(--r-md);
+        background: var(--bg);
+        color: var(--text);
+        font-family: inherit;
+        font-size: 1rem; /* 16px: no iOS focus zoom */
+      }
+      .pl-row input::placeholder {
+        color: var(--muted);
+        opacity: 1;
+      }
+      .pl-row .pillbtn {
+        min-width: 44px;
+        margin-left: 6px;
+        padding: 0 12px;
+        font-size: 1rem;
+      }
+      .pillbtn.danger {
+        color: var(--danger);
       }
     </style>
   </head>
@@ -2822,7 +3069,7 @@
           <div class="group">
             <div class="opt">
               <span class="opt-text">New Hope Band songbook<small>by Avdey Axonov &middot; <a href="LICENSE">MIT License</a></small></span>
-              <span class="opt-val" id="ver">build 108</span>
+              <span class="opt-val" id="ver">build 109</span>
             </div>
           </div>
         </section>
@@ -2867,7 +3114,9 @@
             </button>
           </div>
           <button type="button" class="qbpm" id="qt-bpm" title="Tap the tempo">BPM</button>
+          <button type="button" class="qcapo hidden" id="capo-pill"></button>
         </div>
+        <div class="sections hidden" id="sections" role="group" aria-label="Go to section"></div>
 
         <div class="sheet" id="sheet"></div>
         <!-- playing a set: what comes next, at the end of the song -->
@@ -2895,6 +3144,14 @@
               <button class="qbtn" data-size="-0.1" aria-label="Smaller text">&minus;</button>
               <span class="step-val" data-size-now>100%</span>
               <button class="qbtn" data-size="0.1" aria-label="Larger text">+</button>
+            </span>
+          </div>
+          <div class="opt">
+            <span class="opt-text">Capo<small id="capo-sub">For guitar</small></span>
+            <span class="stepper">
+              <button class="qbtn" id="capo-down" aria-label="Capo down one fret">&minus;</button>
+              <span class="step-val" id="capo-now">Off</span>
+              <button class="qbtn" id="capo-up" aria-label="Capo up one fret">+</button>
             </span>
           </div>
           <h2 class="group-title">Auto-scroll</h2>
@@ -2985,8 +3242,9 @@
         </div>
         <input id="ed-bpm" type="hidden" />
         <div class="ed-import-row">
-          <button type="button" id="ed-format" class="ed-mini">✨ Format pasted text</button>
-          <span class="ed-hint">Paste from any site (chords-over-lyrics, ChordPro, or messy copy) then tap Format</span>
+          <button type="button" id="ed-format" class="ed-mini">Format pasted text</button>
+          <button type="button" id="ed-place" class="ed-mini">Place chords by tapping</button>
+          <span class="ed-hint">Paste a song from any site and tap Format. Then tap words to put chords on them.</span>
         </div>
         <div class="ed-block-label" id="ed-label1">First language</div>
         <textarea id="ed-text" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" placeholder="Verse&#10;C       G&#10;lyrics here&#10;&#10;Section name, then chords above the words and lyrics below.&#10;&#10;Or paste raw text from a worship site and tap “Format pasted text”."></textarea>
@@ -3000,10 +3258,33 @@
             <label class="ed-check"><input type="checkbox" id="ed-german2" /> Slavic notation (H = B)</label>
           </div>
           <div class="ed-import-row">
-            <button type="button" id="ed-format2" class="ed-mini">✨ Format pasted text</button>
+            <button type="button" id="ed-format2" class="ed-mini">Format pasted text</button>
+            <button type="button" id="ed-place2" class="ed-mini">Place chords by tapping</button>
           </div>
           <div class="ed-block-label" id="ed-label2">Second language</div>
           <textarea id="ed-text2" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" placeholder="Verse&#10;C       G&#10;lyrics here&#10;&#10;Section name, then chords above the words and lyrics below."></textarea>
+        </div>
+      </div>
+    </div>
+
+    <!-- PLACE CHORDS: tap a word, tap a chord. Opens over the editor. -->
+    <div id="placer" class="placer hidden" role="dialog" aria-label="Place chords">
+      <div class="placer-head">
+        <button class="pillbtn" id="pl-undo" disabled>Undo</button>
+        <strong>Place chords</strong>
+        <button class="pillbtn primary" id="pl-done">Done</button>
+      </div>
+      <div class="placer-body" id="pl-body"></div>
+      <div class="placer-pal" id="pl-pal">
+        <p class="pl-tip" id="pl-tip"></p>
+        <div id="pl-tools" class="hidden">
+          <div class="pl-chords" id="pl-chords"></div>
+          <div class="pl-row">
+            <input id="pl-other" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" placeholder="Other chord" />
+            <button class="pillbtn" id="pl-left" aria-label="Move chord left">&lsaquo;</button>
+            <button class="pillbtn" id="pl-right" aria-label="Move chord right">&rsaquo;</button>
+            <button class="pillbtn danger" id="pl-remove">Remove</button>
+          </div>
         </div>
       </div>
     </div>

@@ -5,7 +5,7 @@
 
   // ---- chord detection ----
   // root note A-H (H = German/Slavic B), optional accidental, chord body, optional /bass
-  const CHORD_RE = /^[A-H](?:#|b)?(?:maj|min|sus|add|dim|aug|m|M|\+|°|ø|h|[0-9]|b|#|\([^)]*\))*(?:\/[A-H](?:#|b)?(?:[0-9]|\([^)]*\))*)?$/;
+  const CHORD_RE = /^[A-H](?:#|b)?(?:maj|min|sus|add|dim|aug|m|M|\+|°|ø|h|[0-9]|b|#|\([^)]*\))*(?:\/[A-H](?:#|b)?m?(?:[0-9]|\([^)]*\))*)?$/;
   // decoration tokens on a chord line: bars, strum slashes, repeat marks, "x2", "(2x)"
   const DECO_RE = /^[|/().x\d\-–—:]+$/i;
 

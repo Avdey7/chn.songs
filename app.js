@@ -31,6 +31,14 @@ const APP_NAME = "New Hope Band";
   let current = null; // open song index
   let vi = 0; // open version index
   let delta = 0; // transpose offset for the open version
+  // Capo is about the player, not the song: the song still SOUNDS in the key
+  // shown, the chords on screen are the shapes to play. Per song, this device.
+  let capo = 0;
+  const shift = () => delta - capo; // what the printed chords move by
+  const loadKey = () => {
+    delta = parseInt(store.get(trKey(), "0"), 10) || 0;
+    capo = parseInt(store.get("capo:" + songs[current].title, "0"), 10) || 0;
+  };
   let listMode = "all"; // "all" | "fav" | "set" | "settings"
   let listScrollY = 0; // remember scroll position in the list
   let currentMatches = []; // songs currently shown in the list (nav source)
@@ -409,7 +417,7 @@ const APP_NAME = "New Hope Band";
   // normalised to clean, transposable chords: bar lines and beat dots are
   // dropped, bare chords get [brackets], repeat markers (x2) are kept.
   const CHORD_RE =
-    /^[A-H](?:#|b)?(?:maj|min|sus|add|aug|dim|m|M|\+|°|ø|h|[0-9]|b|#)*(?:\/[A-H](?:#|b)?)?$/;
+    /^[A-H](?:#|b)?(?:maj|min|sus|add|aug|dim|m|M|\+|°|ø|h|[0-9]|b|#)*(?:\/[A-H](?:#|b)?m?)?$/;
   const BRACKET_CHORD = /^\[.+\]$/;
   function isChordLine(line) {
     const t = line.trim();
@@ -792,6 +800,54 @@ const APP_NAME = "New Hope Band";
       text: out.join("\n").replace(/\n{3,}/g, "\n\n").trim(),
     };
   }
+  // ---- chords keep their exact syllable through the editor ----
+  // A chords-over-lyrics sheet cannot hold every position: a chord inside a word
+  // has nowhere to go when the one before it is wide, so sheet -> ChordPro moved
+  // chords in 53 of 98 songs on a save that changed nothing ("ho[Gm]ly" became
+  // "holy[Gm]"). So the editor remembers each line as it really is, next to what
+  // the sheet turns it into; on save, a line you did not touch gets its real self
+  // back, and only the lines you edited are read from the sheet.
+  let exactLines = new Map(); // converted line -> [real lines, in song order]
+  function rememberExact(cp) {
+    if (!window.ChordConvert) return;
+    String(cp || "").replace(/\r\n?/g, "\n").split("\n").forEach((line) => {
+      if (line.indexOf("[") < 0 || /^\s*\{/.test(line)) return;
+      // under a label: chordproToSheet trims the text, and a chord row that lost
+      // its leading spaces would be a different line
+      const via = convertedLine(chordproToSheet("{comment: Verse}\n" + line).text);
+      if (via === null) return;
+      if (!exactLines.has(via)) exactLines.set(via, []);
+      exactLines.get(via).push(line);
+    });
+  }
+  // what was just placed by hand wins over how the song used to be
+  function rememberExactFirst(cp) {
+    const old = exactLines;
+    exactLines = new Map();
+    rememberExact(cp);
+    old.forEach((v, k) => {
+      if (!exactLines.has(k)) exactLines.set(k, v);
+    });
+  }
+  function convertedLine(sheet) {
+    const got = window.ChordConvert.convert(sheet, {})
+      .split("\n")
+      .filter((l) => l.trim() && !/^\s*\{/.test(l));
+    return got.length === 1 ? got[0].trim() : null;
+  }
+  function restoreExact(cp) {
+    const used = new Map();
+    return cp
+      .split("\n")
+      .map((l) => {
+        const real = exactLines.get(l.trim());
+        if (!real) return l;
+        const n = used.get(l.trim()) || 0;
+        used.set(l.trim(), n + 1);
+        return real[Math.min(n, real.length - 1)];
+      })
+      .join("\n");
+  }
   // The song view always shows the English version first (see the sort in
   // normalize()). The editor used to populate from the raw stored order, which
   // for 9 of 10 bilingual songs put the NON-English text in the top box while
@@ -895,6 +951,7 @@ const APP_NAME = "New Hope Band";
   }
   function openEditor(uid) {
     editId = uid || null;
+    exactLines = new Map();
     let f = {};
     if (uid && uid.startsWith("g:")) {
       const g = getGlobalCache().find(
@@ -929,6 +986,9 @@ const APP_NAME = "New Hope Band";
           }
         }
       }
+      if (g && typeof g.data === "string") rememberExact(g.data);
+      else if (g && g.data && g.data.versions)
+        g.data.versions.forEach((v) => rememberExact(v.text || v.chordpro));
       if (g && !f.tags) f.tags = parseTags(g.tags).join(", ");
     } else if (uid) {
       const u = getUserSongs().find((s) => s.id === uid);
@@ -1016,10 +1076,10 @@ const APP_NAME = "New Hope Band";
       return;
     }
     const bpm = ($("ed-bpm").value || "").replace(/\D/g, "");
-    const cp1 = buildChordPro(name, p1.key, p1.lang, p1.text, p1.german, bpm);
+    const cp1 = restoreExact(buildChordPro(name, p1.key, p1.lang, p1.text, p1.german, bpm));
     let data;
     if (biling) {
-      const cp2 = buildChordPro(name, p2.key, p2.lang, p2.text, p2.german, bpm);
+      const cp2 = restoreExact(buildChordPro(name, p2.key, p2.lang, p2.text, p2.german, bpm));
       data = {
         title: name || undefined,
         versions: [
@@ -1103,7 +1163,7 @@ const APP_NAME = "New Hope Band";
     current = i;
     // a chord fixed in the Ukrainian text must not throw you back to English
     if (!keepLang || !songs[i].versions[vi]) vi = 0;
-    delta = parseInt(store.get(trKey(), "0"), 10) || 0;
+    loadKey();
     titleEl.textContent = songs[i].title;
     store.set("opensong", songs[i].title);
     renderTabs();
@@ -1207,6 +1267,8 @@ const APP_NAME = "New Hope Band";
     );
     if (!g || g.prev == null) return;
     const d = g.prev;
+    if (typeof d === "string") rememberExact(d);
+    else if (d && d.versions) d.versions.forEach((v) => rememberExact(v.text));
     const f = { name: $("ed-name").value, tags: $("ed-tags").value };
     if (typeof d === "string") {
       const s = chordproToSheet(d);
@@ -2270,9 +2332,9 @@ const APP_NAME = "New Hope Band";
         : cs.title;
     const v = cs.versions[vi];
     let song = ensureParsed(v);
-    if (delta !== 0 && song) {
+    if (shift() !== 0 && song) {
       try {
-        song = song.transpose(delta);
+        song = song.transpose(shift());
       } catch (e) {
         console.error(e);
       }
@@ -2288,9 +2350,9 @@ const APP_NAME = "New Hope Band";
     sheetEl.querySelectorAll(".chord").forEach((c) => {
       let t = c.textContent;
       const m = t.match(/^\((.+)\)$/);
-      if (m && delta) {
+      if (m && shift()) {
         try {
-          t = "(" + CS.Chord.parse(m[1]).transpose(delta).toString() + ")";
+          t = "(" + CS.Chord.parse(m[1]).transpose(shift()).toString() + ")";
         } catch {}
       }
       c.textContent = fixMaj(fixEnharmonic(t));
@@ -2348,6 +2410,8 @@ const APP_NAME = "New Hope Band";
       resetBtn.setAttribute("aria-label", "Reset to original key" + orig);
       resetBtn.title = "Reset to original key" + orig;
     }
+    showCapo(v);
+    buildSections();
     updateBpmDisplay(false);
     if (v.key) {
       const offset =
@@ -2456,7 +2520,7 @@ const APP_NAME = "New Hope Band";
 
   function switchVersion(i) {
     vi = i;
-    delta = parseInt(store.get(trKey(), "0"), 10) || 0;
+    loadKey();
     renderTabs();
     renderSheet();
     window.scrollTo(0, 0);
@@ -2525,7 +2589,7 @@ const APP_NAME = "New Hope Band";
     vi = 0;
     stopScroll();
     titleEl.textContent = songs[i].title;
-    delta = parseInt(store.get(trKey(), "0"), 10) || 0;
+    loadKey();
     renderTabs();
     renderSheet();
     syncSetFlow();
@@ -2542,6 +2606,7 @@ const APP_NAME = "New Hope Band";
     requestWakeLock();
     window.scrollTo(0, 0);
     progressEl.classList.remove("hidden");
+    markSection(); // measured only now: the song view was hidden until here
     updateProgress();
     animateSheet(dir);
   }
@@ -2596,7 +2661,9 @@ const APP_NAME = "New Hope Band";
   window.addEventListener(
     "scroll",
     () => {
-      if (current !== null) updateProgress();
+      if (current === null) return;
+      updateProgress();
+      markSection();
     },
     { passive: true },
   );
@@ -2644,6 +2711,109 @@ const APP_NAME = "New Hope Band";
     store.set(trKey(), "0");
     renderSheet();
   }
+  function setCapo(n) {
+    if (current === null) return;
+    capo = Math.min(9, Math.max(0, n));
+    store.set("capo:" + songs[current].title, String(capo));
+    renderSheet();
+  }
+  function showCapo(v) {
+    const shape = capo && v.key ? fixEnharmonic(keyName(v.key, shift()) || "") : "";
+    $("capo-now").textContent = capo ? String(capo) : "Off";
+    $("capo-sub").textContent = !capo
+      ? "For guitar"
+      : shape
+        ? "Play " + shape + " shapes"
+        : "Chords show the shapes to play";
+    $("capo-pill").textContent = "Capo " + capo;
+    $("capo-pill").classList.toggle("hidden", !capo);
+    $("quickbar").classList.toggle("has-capo", !!capo);
+  }
+
+  // ---- sections: where you are in the song, and one tap to anywhere else ----
+  let sections = []; // [{ el, chip }]
+  function buildSections() {
+    const bar = $("sections");
+    bar.innerHTML = "";
+    secPinned = -1;
+    sections = [...sheetEl.querySelectorAll(".comment:not(.note)")].map((el) => {
+      const chip = document.createElement("button");
+      chip.className = "sec-chip";
+      const label = el.cloneNode(true);
+      label.querySelectorAll(".note-inline").forEach((n) => n.remove());
+      chip.textContent = label.textContent.replace(/\s*\(.*$/, "").replace(/\s+x\d+\s*$/i, "").trim();
+      chip.addEventListener("click", () => {
+        // near the end the page cannot bring a section to the top, so the tapped
+        // one stays marked until the reader scrolls by hand
+        secPinned = sections.findIndex((x) => x.chip === chip);
+        const y = el.getBoundingClientRect().top + window.scrollY - sectionLine() - 4;
+        glide(Math.max(0, y));
+      });
+      bar.appendChild(chip);
+      return { el, chip };
+    });
+    bar.classList.toggle("hidden", sections.length < 2);
+    markSection();
+  }
+  // just under whatever is stuck to the top (header + this bar; nothing on stage)
+  function sectionLine() {
+    const b = $("sections");
+    return b.classList.contains("hidden") ? 64 : (parseInt(getComputedStyle(b).top, 10) || 0) + b.offsetHeight + 8;
+  }
+  let secOn = -1,
+    secPinned = -1;
+  ["touchstart", "wheel", "keydown"].forEach((t) =>
+    window.addEventListener(
+      t,
+      (e) => {
+        if (!(e.target.closest && e.target.closest(".sections"))) secPinned = -1;
+      },
+      { passive: true },
+    ),
+  );
+  function markSection() {
+    if (!sections.length) return (secOn = -1);
+    const line = sectionLine() + 12;
+    let n = 0;
+    sections.forEach((x, i) => {
+      if (x.el.getBoundingClientRect().top <= line) n = i;
+    });
+    if (window.scrollY < 4) n = 0;
+    if (secPinned >= 0 && secPinned < sections.length) n = secPinned;
+    sections.forEach((x, i) => x.chip.classList.toggle("on", i === n));
+    if (n !== secOn) {
+      const c = sections[n].chip,
+        bar = $("sections");
+      bar.scrollLeft = c.offsetLeft - (bar.clientWidth - c.offsetWidth) / 2;
+    }
+    secOn = n;
+  }
+  // our own short glide: native "smooth" is slow, and old Safari has none
+  let glideId = 0;
+  function glide(to) {
+    const from = window.scrollY,
+      id = ++glideId,
+      t0 = performance.now();
+    const step = (now) => {
+      if (id !== glideId) return;
+      const p = Math.min(1, (now - t0) / 260);
+      window.scrollTo(0, Math.round(from + (to - from) * (1 - Math.pow(1 - p, 3))));
+      if (p < 1) requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+  }
+  // Page turn, for Bluetooth foot pedals (they type arrow or page keys) and
+  // keyboards: most of a screen at a time; past the last page, the next song.
+  function turnPage(dir) {
+    const max = document.documentElement.scrollHeight - window.innerHeight;
+    const last = sheetEl.getBoundingClientRect().bottom - (parseFloat(getComputedStyle(sheetEl).paddingBottom) || 0);
+    const atEnd = window.scrollY >= max - 2 || last <= window.innerHeight - 90;
+    if (dir > 0 && atEnd) return gotoNav(1);
+    if (dir < 0 && window.scrollY < 4) return gotoNav(-1);
+    const page = window.innerHeight - sectionLine() - 90; // keep a line or two in view
+    glide(Math.min(max, Math.max(0, window.scrollY + dir * page)));
+  }
+
   // ---- tempo / tap-tempo (song header) ----
   function injectTempo(cp, bpm) {
     const t = String(cp);
@@ -2767,6 +2937,207 @@ const APP_NAME = "New Hope Band";
     toast("Key saved for everyone");
   }
 
+  // ---- place chords by tapping ----
+  // The song as you will see it: every word is a target. Tap one, then a chord
+  // from the song's key. It works on real positions (line, character), never on
+  // spaces in a sheet, so a chord lands and stays on the syllable you chose.
+  let pl = null; // { lines, sel:{li,pos,ci}, undo:[], ids }
+  const PL_SPLIT = /(\[[^\]]*\])/g;
+  function plParse(cp) {
+    return cp.split("\n").map((raw) => {
+      if (/^\s*\{/.test(raw) || !raw.trim()) return { raw };
+      let text = "";
+      const chords = [];
+      raw.split(PL_SPLIT).forEach((p) => {
+        const m = p.match(/^\[([^\]]*)\]$/);
+        if (m) chords.push({ pos: text.length, sym: m[1] });
+        else text += p;
+      });
+      return { text, chords };
+    });
+  }
+  function plSerialize(lines) {
+    return lines
+      .map((l) => {
+        if (l.raw !== undefined) return l.raw;
+        let out = "",
+          at = 0;
+        l.chords.forEach((c) => {
+          out += l.text.slice(at, c.pos) + "[" + c.sym + "]";
+          at = c.pos;
+        });
+        return out + l.text.slice(at);
+      })
+      .join("\n");
+  }
+  const FLAT_KEYS = /^(F|Bb|Eb|Ab|Db|Gb|Cb|Dm|Gm|Cm|Fm|Bbm|Ebm)$/;
+  const SHARPS = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
+  const FLATS = ["C", "Db", "D", "Eb", "E", "F", "Gb", "G", "Ab", "A", "Bb", "B"];
+  // the chords a song in this key actually uses, then any others already in it
+  function plPalette(key, lines) {
+    const m = /^([A-G])([#b]?)(m(?!aj))?/.exec(key || "");
+    const fam = [];
+    if (m) {
+      const names = FLAT_KEYS.test(m[1] + m[2] + (m[3] || "")) ? FLATS : SHARPS;
+      const i = SHARPS.indexOf(m[1] + m[2]) >= 0 ? SHARPS.indexOf(m[1] + m[2]) : FLATS.indexOf(m[1] + m[2]);
+      const n = (d) => names[(i + d + 12) % 12];
+      if (i >= 0)
+        fam.push(
+          ...(m[3]
+            ? [n(0) + "m", n(3), n(5) + "m", n(7) + "m", n(8), n(10), n(7)]
+            : [n(0), n(2) + "m", n(4) + "m", n(5), n(7), n(9) + "m", n(0) + "/" + n(4), n(7) + "/" + n(11)]),
+        );
+    }
+    const count = {};
+    lines.forEach((l) => (l.chords || []).forEach((c) => (count[c.sym] = (count[c.sym] || 0) + 1)));
+    const used = Object.keys(count).filter((c) => !fam.includes(c)).sort((x, y) => count[y] - count[x]);
+    return fam.concat(used).slice(0, 14);
+  }
+  function openPlacer(n) {
+    const id = (x) => x + (n === 2 ? "2" : "");
+    const text = $(id("ed-text")).value;
+    if (!text.trim()) {
+      askNotice("Lyrics first", "Type or paste the words, then place the chords on them.");
+      return;
+    }
+    const key = $(id("ed-key")).value.trim();
+    const cp = restoreExact(buildChordPro("", "", "", text, $(id("ed-german")).checked, ""));
+    const lines = plParse(cp.replace(/^\s+|\s+$/g, ""));
+    pl = { lines, sel: null, undo: [], id, key: key || keyOf(cp) };
+    document.activeElement && document.activeElement.blur();
+    $("placer").classList.remove("hidden");
+    $("pl-body").scrollTop = 0;
+    plDraw();
+  }
+  function plDraw() {
+    const body = $("pl-body"),
+      y = body.scrollTop;
+    body.innerHTML = "";
+    pl.lines.forEach((l, li) => {
+      const row = document.createElement("div");
+      if (l.raw !== undefined) {
+        const c = l.raw.match(/^\s*\{(?:comment|c|ci)\s*:\s*(.+?)\}/i);
+        if (!c) return;
+        row.className = "pl-label";
+        row.textContent = c[1];
+        body.appendChild(row);
+        return;
+      }
+      row.className = "pl-line";
+      // cut the line at every word and at every chord
+      const cuts = new Set();
+      const words = /\S+\s*/g;
+      let w;
+      while ((w = words.exec(l.text))) cuts.add(w.index);
+      l.chords.forEach((c) => cuts.add(c.pos));
+      const at = [...cuts].filter((p) => p < l.text.length).sort((x, z) => x - z);
+      const seg = (pos, end, ci, last) => {
+        const b = document.createElement("button");
+        const sel = pl.sel && pl.sel.li === li && pl.sel.ci === ci && pl.sel.pos === pos;
+        b.className = "pl-seg" + (last ? " end" : "") + (sel ? " sel" : "");
+        const top = document.createElement("b"),
+          low = document.createElement("span");
+        top.textContent = ci >= 0 ? l.chords[ci].sym : " ";
+        low.textContent = last ? "+" : l.text.slice(pos, end) || " ";
+        b.append(top, low);
+        b.setAttribute("aria-label", (ci >= 0 ? l.chords[ci].sym + " on " : "") + (last ? "end of line" : low.textContent.trim()));
+        b.addEventListener("click", () => {
+          pl.sel = sel ? null : { li, pos, ci };
+          plDraw();
+        });
+        row.appendChild(b);
+      };
+      at.forEach((pos, i) => {
+        const end = i + 1 < at.length ? at[i + 1] : l.text.length;
+        const here = l.chords.map((c, ci) => (c.pos === pos ? ci : -1)).filter((ci) => ci >= 0);
+        // two chords on one spot: the first ones stand alone, the last has the word
+        here.slice(0, -1).forEach((ci) => seg(pos, pos, ci));
+        seg(pos, end, here.length ? here[here.length - 1] : -1);
+      });
+      l.chords.forEach((c, ci) => {
+        if (c.pos >= l.text.length) seg(c.pos, c.pos, ci);
+      });
+      seg(l.text.length, l.text.length, -1, true);
+      body.appendChild(row);
+    });
+    body.scrollTop = y;
+    const s = pl.sel;
+    const cur = s && s.ci >= 0 ? pl.lines[s.li].chords[s.ci].sym : "";
+    $("pl-tools").classList.toggle("hidden", !s);
+    $("pl-tip").classList.toggle("hidden", !!s);
+    $("pl-tip").textContent = "Tap a word to put a chord on it";
+    $("pl-undo").disabled = !pl.undo.length;
+    ["pl-left", "pl-right", "pl-remove"].forEach((i) => ($(i).disabled = !cur));
+    if (!s) return;
+    const box = $("pl-chords");
+    box.innerHTML = "";
+    plPalette(pl.key, pl.lines).forEach((c) => {
+      const b = document.createElement("button");
+      b.textContent = c;
+      if (c === cur) b.className = "on";
+      b.addEventListener("click", () => plPut(c));
+      box.appendChild(b);
+    });
+    $("pl-other").value = "";
+    // the palette just took part of the screen: keep the chosen word above it
+    const el = body.querySelector(".sel");
+    if (el) {
+      const r = el.getBoundingClientRect(),
+        v = body.getBoundingClientRect();
+      if (r.bottom > v.bottom - 12) body.scrollTop += r.bottom - v.bottom + 40;
+      if (r.top < v.top) body.scrollTop -= v.top - r.top + 40;
+    }
+  }
+  function plChange(fn) {
+    pl.undo.push(JSON.stringify([pl.lines, pl.sel]));
+    fn(pl.lines[pl.sel.li], pl.sel);
+    plDraw();
+  }
+  function plPut(sym) {
+    if (!pl.sel) return;
+    plChange((l, s) => {
+      if (s.ci >= 0) {
+        l.chords[s.ci].sym = sym;
+        return;
+      }
+      // the + at the end adds a beat after the last word (or the last chord)
+      if (s.pos >= l.text.length && (l.text && !/\s$/.test(l.text) || l.chords.some((c) => c.pos >= l.text.length))) {
+        l.text += " ";
+        s.pos = l.text.length;
+      }
+      let i = l.chords.findIndex((c) => c.pos > s.pos);
+      if (i < 0) i = l.chords.length;
+      l.chords.splice(i, 0, { pos: s.pos, sym });
+      s.ci = i;
+    });
+  }
+  function plNudge(d) {
+    if (!pl.sel || pl.sel.ci < 0) return;
+    const l = pl.lines[pl.sel.li],
+      c = l.chords[pl.sel.ci];
+    const lo = pl.sel.ci ? l.chords[pl.sel.ci - 1].pos : 0;
+    const hi = pl.sel.ci + 1 < l.chords.length ? l.chords[pl.sel.ci + 1].pos : l.text.length;
+    const to = c.pos + d;
+    if (to < lo || to > hi) return;
+    plChange((_, s) => {
+      c.pos = to;
+      s.pos = to;
+    });
+  }
+  function closePlacer() {
+    if (!pl) return;
+    if (pl.undo.length) {
+      const cp = plSerialize(pl.lines);
+      rememberExactFirst(cp);
+      const ta = $(pl.id("ed-text"));
+      ta.value = chordproToSheet(cp).text;
+      $(pl.id("ed-german")).checked = false; // it is written in B now
+      scheduleDraft();
+    }
+    pl = null;
+    $("placer").classList.add("hidden");
+  }
+
   // ---- chord popover: tap a chord for its diagram; admins can edit it ----
   let cpCi = -1; // index of the tapped chord among the sheet's non-empty chords
   function canEditChord() {
@@ -2834,16 +3205,16 @@ const APP_NAME = "New Hope Band";
     let core = parens ? val.slice(1, -1) : val;
     // the sheet may be shown transposed: store the chord untransposed so it
     // renders back to what was typed at the current offset
-    if (delta !== 0) {
+    if (shift() !== 0) {
       let ch = null;
       try {
         ch = CS.Chord.parse(core);
       } catch {}
       if (!ch) {
-        cpError("Chord not recognised - reset transpose to edit it as-is.");
+        cpError("Chord not recognised. Check the spelling.");
         return;
       }
-      core = fixEnharmonic(ch.transpose(-delta).toString());
+      core = fixEnharmonic(ch.transpose(-shift()).toString());
     }
     const stored = parens ? "(" + core + ")" : core;
     // find the cpCi-th non-empty chord pair (same order as the rendered sheet)
@@ -3207,11 +3578,35 @@ const APP_NAME = "New Hope Band";
         title: nameId ? $(nameId).value.trim() : "",
         key: keyId ? $(keyId).value.trim() : "",
       });
+      rememberExact(cp);
       const sheet = chordproToSheet(cp); // ChordPro -> chords-over-lyrics
       ta.value = sheet.text;
       if (nameId && sheet.name && !$(nameId).value.trim()) $(nameId).value = sheet.name;
       if (keyId && sheet.key && !$(keyId).value.trim()) $(keyId).value = sheet.key;
     }
+    $("ed-place").addEventListener("click", () => openPlacer(1));
+    $("ed-place2").addEventListener("click", () => openPlacer(2));
+    $("pl-done").addEventListener("click", closePlacer);
+    $("pl-undo").addEventListener("click", () => {
+      [pl.lines, pl.sel] = JSON.parse(pl.undo.pop());
+      plDraw();
+    });
+    $("pl-left").addEventListener("click", () => plNudge(-1));
+    $("pl-right").addEventListener("click", () => plNudge(1));
+    $("pl-remove").addEventListener("click", () =>
+      plChange((l, s) => {
+        l.chords.splice(s.ci, 1);
+        s.ci = -1;
+        pl.sel = null;
+      }),
+    );
+    $("pl-other").addEventListener("keydown", (e) => {
+      const v = e.target.value.trim().replace(/[\[\]{}]/g, "");
+      if (e.key === "Enter" && v) {
+        e.target.blur();
+        plPut(v[0].toUpperCase() + v.slice(1));
+      }
+    });
     $("ed-format").addEventListener("click", () =>
       formatEditorField("ed-text", "ed-name", "ed-key", "ed-german"),
     );
@@ -3330,8 +3725,11 @@ const APP_NAME = "New Hope Band";
       }
       if (current === null) return;
       if (e.target.matches && e.target.matches("input, textarea, select")) return;
-      if (e.key === "ArrowRight") gotoNav(1);
-      if (e.key === "ArrowLeft") gotoNav(-1);
+      if (!$("editor").classList.contains("hidden")) return;
+      const dir = { ArrowRight: 1, PageDown: 1, ArrowLeft: -1, PageUp: -1 }[e.key];
+      if (!dir) return;
+      e.preventDefault();
+      turnPage(dir);
     });
     TABS.forEach((m) =>
       $("tab-" + m).addEventListener("click", () => {
@@ -3477,11 +3875,23 @@ const APP_NAME = "New Hope Band";
     scrollBtn.addEventListener("click", () =>
       scrolling ? stopScroll() : startScroll(),
     );
+    $("capo-up").addEventListener("click", () => setCapo(capo + 1));
+    $("capo-down").addEventListener("click", () => setCapo(capo - 1));
+    $("capo-pill").addEventListener("click", (e) => {
+      e.stopPropagation(); // the outside-tap handler would close it again
+      openControls();
+    });
     $("scroll-fast").addEventListener("click", () => setScrollMult(scrollMult * 1.15));
     $("scroll-slow").addEventListener("click", () => setScrollMult(scrollMult / 1.15));
     setScrollMult(scrollMult);
     drawScrollBtn();
     window.addEventListener("popstate", () => {
+      // the phone's Back leaves the chord screen first, keeping what was placed
+      if (pl) {
+        closePlacer();
+        history.pushState({ ed: 1 }, "");
+        return;
+      }
       if (!$("editor").classList.contains("hidden")) {
         if (editorClosing) {
           editorClosing = false;
