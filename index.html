@@ -2489,7 +2489,9 @@
         display: flex;
         gap: 6px;
         overflow-x: auto;
-        margin: 0 0 var(--sp-2);
+        /* edge to edge, so chips slide off the screen, not into a cut line */
+        margin: 0 calc(-1 * var(--sp-4));
+        padding: 14px var(--sp-4) 0;
         scrollbar-width: none;
       }
       .tag-bar::-webkit-scrollbar {
@@ -2499,24 +2501,6 @@
         background: var(--accent);
         color: var(--on-accent);
         border-color: var(--accent);
-      }
-      /* tag-bar is a horizontal scroll strip (phone): paint a soft fade on the
-         right edge so it's clear more chips exist off-screen. The gradient
-         never reaches --bg under a real chip, so nothing interactive is hidden. */
-      .tag-bar::after {
-        content: "";
-        position: sticky;
-        right: 0;
-        flex: none;
-        width: 28px;
-        align-self: stretch;
-        margin-left: -34px;
-        background: linear-gradient(
-          90deg,
-          transparent,
-          color-mix(in srgb, var(--bg) 60%, transparent)
-        );
-        pointer-events: none;
       }
       /* stage mode: big text, minimal chrome */
       /* Stage mode: true-black OLED palette + light text regardless of the
@@ -2748,9 +2732,6 @@
       }
       html.no-flex-gap #ed-delete {
         margin-left: 20px; /* 8px gap + its own 12px */
-      }
-      html.no-flex-gap .tag-bar::after {
-        margin-left: -28px; /* 6px gap - 34px overlap */
       }
       /* columns */
       html.no-flex-gap .editor-card > * + *,
@@ -3004,7 +2985,7 @@
             <span>Favorites</span>
           </button>
           <button class="tab" id="tab-set">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 6h10M11 12h10M11 18h10"/><path d="M4 4.5v3M3 6h2M3 11h2.5L3 13.5h2.5M3 17h2.5v3H3"/></svg>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"/></svg>
             <span>Sets</span>
             <b class="tab-badge" id="set-count">0</b>
           </button>
@@ -3069,7 +3050,7 @@
           <div class="group">
             <div class="opt">
               <span class="opt-text">New Hope Band songbook<small>by Avdey Axonov &middot; <a href="LICENSE">MIT License</a></small></span>
-              <span class="opt-val" id="ver">build 109</span>
+              <span class="opt-val" id="ver">build 110</span>
             </div>
           </div>
         </section>
