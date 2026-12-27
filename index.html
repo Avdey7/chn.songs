@@ -10,7 +10,7 @@
 
     <!-- PWA -->
     <link rel="manifest" href="manifest.json" />
-    <meta name="theme-color" content="#0d0e12" />
+    <meta name="theme-color" content="#0f2a48" />
     <meta name="color-scheme" content="light dark" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="mobile-web-app-capable" content="yes" />
@@ -28,7 +28,7 @@
     <!-- warm up the Supabase connection so the first catalog fetch is faster -->
     <link rel="preconnect" href="https://rryafqahqkgnwfxpvnbt.supabase.co" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@600;700&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@600;700&family=Montserrat:wght@700;800&display=swap"
       rel="stylesheet"
     />
 
@@ -42,7 +42,7 @@
           document.documentElement.style.colorScheme =
             t === "light" ? "light" : "dark";
           var m = document.querySelector('meta[name="theme-color"]');
-          if (m) m.setAttribute("content", t === "light" ? "#f7f7f5" : "#101012");
+          if (m) m.setAttribute("content", "#0f2a48");
           // Admin state before first paint, same reason as the theme: resolving
           // it in app.js meant the + appeared (admins) or blinked away
           // (readers) a frame later. Presentation only -- Supabase RLS is still
@@ -74,25 +74,31 @@
 
     <style>
       :root {
-        /* Dark - cool near-black + periwinkle accent, neutral-grey surfaces */
-        --bg: #101012;
-        --bg-grad: #17171a;
-        --surface: #17171a;
-        --surface-2: #1f1f23;
-        --border: #2a2a2f;
-        --text: #ededec;
-        --muted: #8e8e93;
-        --accent: #aab6f7; /* chords: soft periwinkle */
-        --accent-dim: #7e8ce0;
-        --accent-soft: rgba(143, 156, 240, 0.13);
-        --on-accent: #11131c; /* text on an accent-filled surface */
+        /* THE BRAND FIELD. --brand is the exact navy of the band's round logo and
+           --on-brand its white strokes. The header is this field in BOTH themes,
+           so light and dark are one app: only the page under the header changes. */
+        --brand: #0f2a48;
+        --on-brand: #ffffff;
+        --on-brand-muted: #b4c6d9;
+        --brand-well: rgba(255, 255, 255, 0.13); /* fields and buttons on the header */
+        /* --primary: filled buttons and the selected choice. Navy on a light page,
+           white on a dark one - the logo and its inverse. --accent is only for
+           chords, links and switches that are on. */
+        --primary: #f3f7fb;
+        /* Dark - the logo field, deepened */
+        --bg: #081626;
+        --bg-grad: #0f2236;
+        --surface: #0f2236;
+        --surface-2: #1a3048;
+        --border: #24405c;
+        --text: #f3f7fb;
+        --muted: #9fb3c8;
+        --accent: #7db8ff; 
+        --accent-dim: #5a9ae6;
+        --accent-soft: rgba(125, 184, 255, 0.13);
+        --on-accent: #081626; /* text on an accent-filled surface */
         --chorus: var(--accent-soft);
-        --accent-grad: linear-gradient(135deg, #aab6f7, #c4b5fd);
-        /* key tile (circle-of-fifths): deeper tint bg + light text */
-        --key-sat: 42%;
-        --key-lig: 26%;
-        --key-fg: #eef0f7;
-        --key-edge: rgba(255, 255, 255, 0.10);
+        --accent-grad: var(--primary);
         /* glassmorphism: frosted translucent surfaces for floating chrome.
            The var(--surface)/--text inside resolve per-theme at use time. */
         /* solid fallback; the frosted version is in the @supports block below.
@@ -119,12 +125,12 @@
         --sp-5: 24px;
         --sp-6: 40px;
         /* elevation scale - by blur radius, measured from the surfaces that use them */
-        --switch-off: #7a7a82; /* switch track when off: 3:1 or better on --surface */
+        --switch-off: #6b8299; /* switch track when off: 3:1 or better on --surface */
         --elev-1: 0 6px 18px rgba(0, 0, 0, 0.32); /* raised: FAB at rest, small floating controls */
         --elev-2: 0 10px 26px rgba(0, 0, 0, 0.35); /* floating: popovers, toasts */
         --elev-3: 0 14px 36px rgba(0, 0, 0, 0.4); /* overlay: bottom sheets, modals */
         --fav: #f5b301; /* favourited amber -- ONE source for every star */
-        --danger: #e2607a; /* destructive error red -- ONE source (Delete, login errors) */
+        --danger: #ff8a9b; /* destructive error red -- ONE source (Delete, login errors) */
         --maxw: 760px;
         --t-fast: 0.12s;
         --t-med: 0.2s;
@@ -137,27 +143,23 @@
         }
       }
       [data-theme="light"] {
-        /* Light - neutral paper: cool grey surfaces + deep indigo accent (cozy songbook) */
-        --bg: #f7f7f5;
-        --bg-grad: #efefec;
+        /* Light - cool white page, navy ink */
+        --bg: #f5f7fa;
+        --bg-grad: #e9eef4;
         --surface: #ffffff;
-        --surface-2: #efefec;
-        --border: #e3e3df;
-        --text: #1a1a19;
-        --muted: #6b6b66;
-        --accent: #4f46e5; /* chords: indigo */
-        --accent-dim: #4338ca;
-        --accent-soft: rgba(79, 70, 229, 0.08);
+        --surface-2: #e9eef4;
+        --border: #d8e0e9;
+        --text: #0c1f35;
+        --muted: #566779;
+        --accent: #1660c4; 
+        --accent-dim: #0f4a9c;
+        --accent-soft: rgba(22, 96, 196, 0.08);
         --on-accent: #ffffff;
         --chorus: var(--accent-soft);
-        --accent-grad: linear-gradient(135deg, #4f46e5, #7c3aed);
-        /* key tile: soft pastel tint bg + dark saturated text */
-        --key-sat: 42%;
-        --key-lig: 89%;
-        --key-fg: #332d4a;
-        --key-edge: rgba(0, 0, 0, 0.07);
+        --accent-grad: var(--primary);
         --danger: #b3243f;
-        --switch-off: #82827c;
+        --switch-off: #7a8898;
+        --primary: #0f2a48;
         --elev-1: 0 2px 10px rgba(0, 0, 0, 0.14);
         --elev-3: 0 12px 32px rgba(0, 0, 0, 0.22);
       }
@@ -296,7 +298,6 @@
          icon overflowed to the RIGHT and sat off-centre (seen on an iPad). */
       .iconbtn,
       .search-clear,
-      .row-shade-btn,
       .qbtn,
       .fab,
       .row-add,
@@ -342,8 +343,42 @@
         z-index: 20;
         padding-top: env(safe-area-inset-top);
         padding-bottom: 10px;
-        /* solid colour behind the title + search (no blur) */
-        background: var(--bg);
+        color: var(--on-brand);
+      }
+      #song-view header {
+        padding-bottom: 0;
+      }
+      /* paint the logo's navy edge to edge, whatever the column width */
+      header::before,
+      .title-row::before {
+        content: "";
+        position: absolute;
+        z-index: -1;
+        top: 0;
+        bottom: 0;
+        left: 50%;
+        width: 100vw;
+        margin-left: -50vw;
+        background: var(--brand);
+      }
+      header .iconbtn,
+      header .pillbtn,
+      header .back {
+        background: var(--brand-well);
+        border-color: transparent;
+        color: var(--on-brand);
+      }
+      header .pillbtn.on,
+      header .pillbtn.primary {
+        border-color: transparent;
+        background: var(--on-brand);
+        color: var(--brand);
+      }
+      .mark {
+        flex: none;
+        width: 44px;
+        height: 44px;
+        cursor: pointer;
       }
       .bar {
         display: flex;
@@ -352,13 +387,24 @@
         padding: var(--sp-2) 0 var(--sp-2);
       }
       .brand {
-        font-family: "Inter", sans-serif;
+        flex: 1;
+        min-width: 0;
+        margin: 0;
+        font-family: "Montserrat", "Inter", sans-serif;
         font-weight: 800;
         font-size: 1.3rem;
-        letter-spacing: -0.02em;
+        line-height: 1.2;
+        letter-spacing: -0.01em;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .count {
+        flex: none;
         margin: 0;
-        flex: 1;
-        cursor: pointer;
+        color: var(--on-brand-muted);
+        font-size: 0.9rem;
+        font-weight: 600;
       }
       .iconbtn {
         appearance: none;
@@ -387,6 +433,12 @@
         display: block;
       }
 
+      @media (max-width: 480px) {
+        html.is-admin .bar .count {
+          display: none; /* on a phone the band's name wins the space beside Add */
+        }
+      }
+
       .search-wrap {
         position: relative;
         padding-bottom: var(--sp-2);
@@ -396,11 +448,15 @@
         padding: 12px 40px 12px 40px;
         font-size: 1rem;
         font-family: inherit;
-        color: var(--text);
-        background: var(--surface);
-        border: 1px solid var(--border);
+        color: var(--on-brand);
+        background: var(--brand-well);
+        border: 1px solid transparent;
         border-radius: var(--r-pill);
         outline: none;
+      }
+      #search::placeholder {
+        color: var(--on-brand-muted);
+        opacity: 1;
       }
       /* hide the native clear control; we render our own always-visible one */
       #search::-webkit-search-cancel-button {
@@ -410,17 +466,17 @@
       /* always-visible clear (×) button - appears only when there's a query */
       .search-clear {
         position: absolute;
-        right: 6px;
+        right: 2px;
         top: 50%;
         transform: translateY(-50%);
         margin-top: -6px; /* offset the wrap's bottom padding */
-        width: 30px;
-        height: 30px;
+        width: 44px;
+        height: 44px;
         border: none;
-        background: var(--surface-2);
-        color: var(--muted);
+        background: transparent;
+        color: var(--on-brand);
         border-radius: var(--r-pill);
-        font-size: 1.1rem;
+        font-size: 1.3rem;
         line-height: 1;
         cursor: pointer;
         display: none;
@@ -435,7 +491,7 @@
         margin-top: -6px;
       }
       #search:focus {
-        border-color: var(--accent-dim);
+        border-color: var(--on-brand-muted);
       }
       .search-wrap svg {
         position: absolute;
@@ -446,18 +502,8 @@
 
       /* ---------- song list ---------- */
       .list-meta {
-        display: flex;
-        align-items: baseline;
-        justify-content: space-between;
-        gap: var(--sp-3);
-        margin: 0 2px var(--sp-2);
-      }
-      .count {
-        color: var(--muted);
-        font-size: 0.82rem;
-        letter-spacing: 0.08em;
-        text-transform: uppercase;
-        margin: 0;
+        min-height: 12px;
+        padding: 10px 0 2px;
       }
       ul.list {
         list-style: none;
@@ -467,27 +513,21 @@
       /* flat / borderless list: one continuous column separated by hairline
          dividers (no per-row cards), so the page reads cleaner and quieter */
       ul.list li {
+        position: relative;
         display: flex;
         align-items: center;
-        gap: 10px;
-        /* EVERY row is the same height, bilingual or not. A bilingual row carries a
-           third line (secondary title) and used to stand 77px against a 65px
-           single-language row -- and the absolutely-positioned swipe shades
-           inherited that, so the reveal panels were visibly different sizes too. */
-        min-height: 72px;
-        padding: 7px 6px; /* NOT arbitrary: calculated with min-height 72px so every row lands on exactly 72px (build 67). Do not fold onto the --sp scale. */
-        border: none;
-        background: transparent;
-        border-bottom: 1px solid var(--border);
-        border-radius: var(--r-md);
+        /* EVERY row is 64px: two lines at most, bilingual or not, so the swipe
+           panels behind them are always the same size too. */
+        height: 64px;
+        overflow: hidden; /* clips the swipe panel */
         cursor: pointer;
-        transition: background var(--t-fast) var(--ease);
-        scroll-margin-top: 70px; /* keep scrolled-to rows clear of the sticky header */
-        /* the swipe-reveal shade layers are absolutely positioned to the row and
-           must be clipped by it -- without these two the shades bleed across the
-           whole list while dragging. */
-        position: relative;
-        overflow: hidden;
+        transition:
+          background var(--t-fast) var(--ease),
+          height var(--t-med) var(--ease);
+        scroll-margin-top: 130px; /* keep scrolled-to rows clear of the sticky header */
+      }
+      ul.list li.leaving {
+        height: 0;
       }
       /* brief highlight on the last-opened song when resuming to the list.
          2.4s is an intentional long "here is your song" beat outside the --t-* scale. */
@@ -517,9 +557,6 @@
         user-select: none;
         -webkit-touch-callout: none;
       }
-      ul.list li:last-child {
-        border-bottom: none;
-      }
       ul.list li:active {
         background: var(--surface-2);
       }
@@ -542,6 +579,7 @@
         min-width: 0;
         will-change: transform;
         transition: transform var(--t-med) var(--ease);
+        height: 100%;
       }
       ul.list li.swiping .row-content {
         transition: none; /* follow the finger without lag while dragging */
@@ -553,16 +591,13 @@
         border-radius: var(--r-md);
         display: grid;
         place-items: center;
-        font-family: "JetBrains Mono", monospace;
-        font-weight: 700;
+        font-family: "Montserrat", "Inter", sans-serif;
+        font-weight: 800;
         font-size: 1.1rem;
-        color: var(--key-fg);
-        letter-spacing: -0.02em;
-        background: hsl(var(--tile-hue), var(--key-sat), var(--key-lig));
-        box-shadow: inset 0 0 0 1px var(--key-edge);
-        /* long keys (F#m, Bbm) must not spill a 44px tile */
-        padding: 0 2px;
-        overflow: hidden;
+        letter-spacing: -0.03em;
+        color: var(--text);
+        background: var(--surface-2);
+        overflow: hidden; /* long keys (F#m, Bbm) must not spill */
       }
       /* running-order position number: leads the row, quiet mono, subordinate
          to the title but instantly scannable. Fixed width so 1->10 doesn't
@@ -571,21 +606,49 @@
         flex: none;
         width: 22px;
         text-align: center;
-        font-family: "JetBrains Mono", monospace;
-        font-weight: 600;
-        font-size: 0.82rem;
+        font-family: "Montserrat", "Inter", sans-serif;
+        font-weight: 800;
+        font-size: 0.9rem;
         color: var(--muted);
         opacity: 0.9;
       }
-      .row-key-tile.neutral {
-        background: var(--surface-2);
-        color: var(--muted);
-      }
+      /* the hairline starts under the title, not under the tile */
       .row-main {
         flex: 1;
-        min-width: 0; /* let long titles wrap/shrink instead of pushing buttons off */
+        min-width: 0;
+        height: 100%;
         display: flex;
-        flex-direction: column;
+        align-items: center;
+        border-bottom: 1px solid var(--border);
+      }
+      ul.list li:last-child .row-main {
+        border-bottom-color: transparent;
+      }
+      .row-titles {
+        flex: 1;
+        min-width: 0;
+      }
+      /* what is true of this song: languages, then set, then favourite */
+      .row-side {
+        flex: none;
+        display: flex;
+        align-items: center;
+        margin-left: 12px;
+        color: var(--muted);
+        font-size: 0.82rem;
+        font-weight: 600;
+      }
+      .row-side svg {
+        width: 18px;
+        height: 18px;
+        margin-left: 10px;
+      }
+      .row-side .is-set {
+        color: var(--accent);
+      }
+      .row-side .is-fav {
+        color: var(--fav);
+        fill: var(--fav);
       }
       /* primary title on line 1; bilingual secondary on line 2 in muted type;
          the title never exceeds 2 lines so rows stay even. */
@@ -617,18 +680,12 @@
          phone. Retires permanently the first time a swipe actually commits. Desktop
          shows real buttons instead, so it is pointless there. */
       .swipe-hint {
-        font-size: 0.72rem;
+        display: block;
+        font-size: 0.82rem;
         color: var(--muted);
-        padding: 0;
-        display: flex;
-        align-items: center;
-        gap: 6px;
-        animation: hint-in 0.5s var(--ease) both; /* 0.5s intentional slow one-time hint, outside the --t-* scale */
       }
       .swipe-hint::before {
-        content: "⇄";
-        font-size: 0.9rem;
-        color: var(--accent);
+        content: none;
       }
       @keyframes hint-in {
         from {
@@ -644,98 +701,142 @@
           animation: none;
         }
       }
-      @media (min-width: 641px) {
-        .swipe-hint {
-          display: none; /* desktop has the real buttons */
-        }
-      }
-      /* Set rows: the drag GRIP is redundant on touch -- enableHoldDrag() already
-         reorders by press-and-hold anywhere on the row -- and it was costing the
-         title ~48px, truncating "Blessed Assurance" to "Blessed...". Mouse users
-         keep the visible grip at >=641px where press-and-hold is not a gesture. */
-      @media (max-width: 640px) {
-        ul.list li .row-drag {
-          display: none;
-        }
-      }
-      /* metadata line under the title. ALWAYS present when a song declares
-         languages, single or bilingual, so the badge never changes shape. */
-      .row-meta {
-        display: flex;
-        align-items: center;
-        gap: 6px;
-        margin-top: 2px;
-        min-width: 0;
-      }
-      /* persistent favourite star on the row -- the ONLY favourite feedback a
-         phone gets, since .row-fav is desktop-only and the swipe shade springs away */
-      .row-fav-mark {
-        color: var(--fav);
-        font-size: 0.72rem;
-        line-height: 1;
-      }
-      .song-langs {
-        font-family: "JetBrains Mono", monospace;
-        font-weight: 600;
-        font-size: 0.66rem; /* NOT drift: the 3rd line of a bilingual row: anything larger pushes it past the 72px min-height that keeps all rows - and their swipe shades - identical (build 67). Do not fold onto the type scale. */
-        color: var(--muted);
-        letter-spacing: 0.08em;
-        white-space: nowrap;
-      }
-      /* reveal shade layers: absolutely parked at each long edge, shown when
-         the row content swipes away from them. Tappable 44px action inside. */
-      .row-shade {
+      /* ---------- the swipe ----------
+         One gesture for every list: right = favourite, left = the set. The panel
+         grows out of the edge with the slant of the logo's strokes, says in words
+         what letting go will do, and fills with colour once it will do it. */
+      .swipe-pane {
         position: absolute;
         top: 0;
         bottom: 0;
-        z-index: 1;
-        display: grid;
-        place-items: center;
-        opacity: 0;
-        transition: opacity var(--t-med) var(--ease);
+        width: 0;
+        overflow: hidden;
+        color: var(--muted);
+        background: var(--surface-2);
+        visibility: hidden;
       }
-      /* The reveal trigger -- without it the shades stay opacity:0 and a swipe drags
-         the row aside to show nothing. Gated per SIDE: .row-content is transparent,
-         so lighting both would show the star and the plus simultaneously on a row
-         swiped one way. reveal-* is set from the drag direction in enableRowSwipe. */
-      ul.list li.reveal-right .row-shade-right,
-      ul.list li.reveal-left .row-shade-left {
-        opacity: 1;
+      .swipe-pane.right {
+        left: -14px;
+        transform: skewX(-14deg);
       }
-      .row-shade-left {
-        left: 0;
-        width: 76px;
-        justify-items: start;
-        background: linear-gradient(90deg, var(--accent) 30%, transparent);
+      .swipe-pane.left {
+        right: -14px;
+        transform: skewX(-14deg);
       }
-      .row-shade-right {
-        right: 0;
-        width: 76px;
-        justify-items: end;
-        background: linear-gradient(270deg, var(--accent) 30%, transparent);
-      }
-      .row-shade .row-shade-btn {
-        appearance: none;
-        border: none;
-        background: transparent;
-        color: var(--on-accent);
-        width: 44px;
-        height: 44px;
-        display: flex; /* not grid: see "buttons never use grid" */
+      .swipe-pane span {
+        position: absolute;
+        top: 0;
+        bottom: 0;
+        display: flex;
         align-items: center;
-        justify-content: center;
-        cursor: pointer;
+        white-space: nowrap;
+        font-size: 0.9rem;
+        font-weight: 700;
+        transform: skewX(14deg);
       }
-      .row-shade .row-shade-btn svg {
+      /* the icon sits at the screen edge, so it is whole from the first moment */
+      .swipe-pane.right span {
+        left: 30px;
+      }
+      .swipe-pane.left span {
+        right: 30px;
+        flex-direction: row-reverse;
+      }
+      .swipe-pane.left svg {
+        margin: 0 0 0 8px;
+      }
+      .swipe-pane svg {
+        flex: none;
         width: 22px;
         height: 22px;
+        margin-right: 8px;
+        transition: transform var(--t-med) var(--ease);
       }
-      /* committed favourite: the star FILLS amber during the hold before the row
-         springs back -- the same read-at-a-glance confirmation the + -> check
-         swap gives on the other side. */
-      .row-shade .row-shade-btn.fav.on svg {
-        fill: var(--fav);
-        stroke: var(--fav);
+      li.armed .swipe-pane svg {
+        transform: scale(1.25);
+      }
+      li.armed .swipe-pane.right {
+        background: var(--fav);
+        color: #1d1400;
+      }
+      li.armed .swipe-pane.left {
+        background: var(--accent);
+        color: var(--on-accent);
+      }
+      li.armed .swipe-pane.remove {
+        background: var(--danger);
+        color: var(--on-accent);
+      }
+      ul.list li:not(.swiping) .swipe-pane {
+        transition: width var(--t-med) var(--ease);
+      }
+      /* the first song shows the gesture by itself, the first few launches */
+      @keyframes nudge {
+        0%, 60%, 100% { transform: none; }
+        20%, 35% { transform: translateX(56px); }
+        75%, 88% { transform: translateX(-56px); }
+      }
+      @keyframes nudgeR {
+        0%, 60%, 100% { width: 0; }
+        20%, 35% { width: 70px; }
+      }
+      @keyframes nudgeL {
+        0%, 60%, 100% { width: 0; }
+        75%, 88% { width: 70px; }
+      }
+      li.nudge .row-content { animation: nudge 2.6s var(--ease) 0.6s; }
+      li.nudge .swipe-pane { visibility: visible; }
+      li.nudge .swipe-pane.right { animation: nudgeR 2.6s var(--ease) 0.6s; background: var(--fav); color: #1d1400; }
+      li.nudge .swipe-pane.left { animation: nudgeL 2.6s var(--ease) 0.6s; background: var(--accent); color: var(--on-accent); }
+
+      /* what just happened, with a way back */
+      .toast {
+        position: fixed;
+        left: 50%;
+        bottom: calc(80px + env(safe-area-inset-bottom, 0px));
+        z-index: 45;
+        display: flex;
+        align-items: center;
+        max-width: calc(100vw - 32px);
+        min-height: 48px;
+        padding: 0 6px 0 18px;
+        border-radius: var(--r-pill);
+        background: var(--primary);
+        color: var(--on-accent);
+        box-shadow: var(--elev-3);
+        font-size: 0.9rem;
+        font-weight: 600;
+        white-space: nowrap;
+        transform: translate(-50%, 0);
+        transition:
+          opacity var(--t-med) var(--ease),
+          transform var(--t-med) var(--ease);
+      }
+      .toast:not(.show) {
+        opacity: 0;
+        visibility: hidden;
+        transform: translate(-50%, 12px);
+      }
+      .toast span {
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .toast button {
+        appearance: none;
+        flex: none;
+        min-width: 64px;
+        height: 44px;
+        margin-left: 8px;
+        padding: 0 14px;
+        border: none;
+        border-radius: var(--r-pill);
+        background: transparent;
+        color: inherit;
+        font-size: 0.9rem;
+        font-weight: 700;
+        text-decoration: underline;
+        text-underline-offset: 3px;
+        cursor: pointer;
       }
       /* desktop / wide layouts: the swipe-affordance is invisible to keyboard
          and screen readers, so equivalent actions stay always visible there */
@@ -745,15 +846,23 @@
       .row-desktop-actions .row-fav {
         margin-right: 4px;
       }
-      /* The + is visible at every width: building a set is the main job, and a
-         swipe nobody can see is not a control. The star joins it where there is
-         room; on a phone it is the swipe, or the star inside the song. */
-      .row-desktop-actions {
-        display: inline-flex;
+      /* Row buttons exist only where there is a mouse: a mouse cannot swipe. By
+         finger - phone OR iPad - the swipe is the one way, never both. */
+      .row-desktop-actions,
+      .row-tools .row-remove {
+        display: none;
       }
-      @media (max-width: 640px) {
-        .row-desktop-actions .row-fav {
-          display: none;
+      @media (hover: hover) and (pointer: fine) {
+        .row-desktop-actions {
+          display: inline-flex;
+        }
+        .row-tools .row-remove {
+          display: flex;
+        }
+        .row-side .is-set,
+        .row-side .is-fav,
+        .swipe-hint {
+          display: none; /* the buttons already say it */
         }
       }
 
@@ -763,7 +872,7 @@
         display: flex;
         margin-left: 12px;
         border-radius: var(--r-pill);
-        background: var(--surface-2);
+        background: var(--brand-well);
       }
       .lang-tab {
         appearance: none;
@@ -774,7 +883,7 @@
         border: none;
         border-radius: var(--r-pill);
         background: transparent;
-        color: var(--muted);
+        color: var(--on-brand);
         font-size: 0.9rem;
         font-weight: 600;
       }
@@ -782,8 +891,11 @@
         transform: scale(0.96);
       }
       .lang-tab.active {
-        color: var(--on-accent);
-        background: var(--accent);
+        color: var(--brand);
+        background: var(--on-brand);
+      }
+      html.stage .lang-tab.active {
+        color: #000000;
       }
       .empty {
         color: var(--muted);
@@ -819,10 +931,14 @@
       }
       /* fixed height, so a bilingual song does not push its lyrics lower */
       .title-row {
+        position: relative;
+        z-index: 1;
         display: flex;
         align-items: center;
-        height: 44px;
-        margin: 0 0 6px;
+        height: 56px;
+        margin: 0 0 12px;
+        padding-bottom: 10px;
+        color: var(--on-brand);
       }
       .title-row h1 {
         flex: 1;
@@ -831,7 +947,8 @@
       /* allow vertical scroll but let JS handle left/right swipes */
       #song-view {
         touch-action: pan-y;
-        overflow-x: clip;
+        /* no overflow clip here: <html> and <body> already clip sideways, and a
+           clip on this box would cut the navy header off at the column edge */
       }
       .back {
         appearance: none;
@@ -861,8 +978,8 @@
         height: 18px;
       }
       .song-view h1 {
-        font-family: "Inter", sans-serif;
-        font-weight: 700;
+        font-family: "Montserrat", "Inter", sans-serif;
+        font-weight: 800;
         /* uniform height for every song: the active-language title only, on
            one line, so a short title and a bilingual one are byte-identical
            from the top of the screen to the first lyric. */
@@ -870,7 +987,7 @@
         line-height: 1.2;
         height: calc(1.3rem * 1.2); /* exactly 1 line - never grows */
         margin: 0;
-        letter-spacing: -0.02em;
+        letter-spacing: -0.01em;
         text-transform: capitalize; /* title-case display; stored title unchanged */
         display: -webkit-box;
         -webkit-box-orient: vertical;
@@ -1007,7 +1124,7 @@
         padding: 4px;
         border: 1px solid var(--border);
         border-radius: var(--r-pill);
-        background: var(--surface);
+        background: var(--brand);
         box-shadow: var(--elev-1);
       }
       .songbar-btn {
@@ -1018,7 +1135,7 @@
         border: none;
         border-radius: var(--r-pill);
         background: transparent;
-        color: var(--text);
+        color: var(--on-brand);
         font-size: 0.9rem;
         font-weight: 600;
         cursor: pointer;
@@ -1034,8 +1151,8 @@
       }
       .songbar-btn.on,
       .fab-wrap.open #fab {
-        background: var(--accent);
-        color: var(--on-accent);
+        background: var(--on-brand);
+        color: var(--brand);
       }
       .fab-panel {
         position: absolute;
@@ -1067,6 +1184,59 @@
         opacity: 0;
         visibility: hidden; /* also keeps closed controls out of Tab order */
         transform: scale(0.96) translateY(8px);
+      }
+
+      /* next song in the set */
+      .next-song {
+        appearance: none;
+        width: 100%;
+        min-height: 72px;
+        margin: 8px 0 0;
+        padding: 0 16px 0 14px;
+        border: 1px solid var(--border);
+        border-radius: var(--r-lg);
+        background: var(--surface);
+        color: var(--text);
+        text-align: left;
+        cursor: pointer;
+        display: flex;
+        align-items: center;
+      }
+      .next-song svg {
+        flex: none;
+        width: 22px;
+        height: 22px;
+        color: var(--muted);
+      }
+      .next-text {
+        flex: 1;
+        min-width: 0;
+        margin: 0 12px;
+      }
+      .next-text small,
+      .next-text b {
+        display: block;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .next-text small {
+        color: var(--muted);
+        font-size: 0.82rem;
+      }
+      .next-text b {
+        font-size: 1.05rem;
+        font-weight: 600;
+        text-transform: capitalize;
+      }
+      #song-view.in-set {
+        padding-bottom: 45vh; /* room to bring the card up from under the bar */
+      }
+      .in-set .sheet {
+        padding-bottom: 8px;
+      }
+      html.stage .title-row::before {
+        background: #000000;
       }
 
       /* lyrics-only mode hides all chord tokens */
@@ -1158,16 +1328,13 @@
          it can't read as a button, and it doesn't compete with the chorus
          tint band (that is a fill; this is a line). */
       .sheet .comment {
-        font-family: "JetBrains Mono", monospace;
+        font-family: "Montserrat", "Inter", sans-serif;
         font-size: 1.15em;
-        font-weight: 700;
-        text-transform: uppercase;
-        letter-spacing: 0.1em;
+        font-weight: 800;
+        letter-spacing: -0.01em;
         color: var(--text);
-        margin: 0.6em 0 0.5em; /* top margin swallowed here; hairline carries it */
+        margin: 0.9em 0 0.4em;
         scroll-margin-top: 150px; /* land below the sticky control panel */
-        border-top: 1px solid var(--border);
-        padding-top: 0.5em;
       }
       /* standalone note/annotation ("*..." line): stays small/quiet - no rule */
       .sheet .comment.note {
@@ -1353,7 +1520,6 @@
       /* set-mode row tools: move up / down / remove */
       .row-tools {
         display: inline-flex;
-        gap: 6px;
         flex: none;
       }
       .row-drag {
@@ -1440,8 +1606,19 @@
         margin-bottom: 2px;
       }
       .tab.active {
-        color: var(--accent);
-        background: var(--accent-soft);
+        color: var(--text);
+      }
+      /* the selected tab wears one stroke of the logo */
+      .tab.active::before {
+        content: "";
+        position: absolute;
+        top: -7px;
+        left: 50%;
+        width: 36px;
+        height: 4px;
+        margin-left: -18px;
+        background: var(--accent);
+        transform: skewX(-24deg);
       }
       .tab-badge {
         position: absolute;
@@ -1501,8 +1678,8 @@
         background: var(--accent-soft);
       }
       .pillbtn.primary {
-        background: var(--accent);
-        border-color: var(--accent);
+        background: var(--primary);
+        border-color: var(--primary);
         color: var(--on-accent);
       }
       .pillbtn.on {
@@ -1646,7 +1823,7 @@
         position: relative;
         display: flex;
         flex-wrap: wrap;
-        margin: 4px 0 4px;
+        margin: 14px 0 0;
       }
       .set-actions {
         display: flex;
@@ -1974,11 +2151,8 @@
       /* which language each lyrics box holds - mirrors the sheet's section
          label styling (mono, uppercase, tracked) so it reads as a heading */
       .ed-block-label {
-        font-family: "JetBrains Mono", monospace;
-        font-size: 0.72rem;
-        font-weight: 700;
-        text-transform: uppercase;
-        letter-spacing: 0.08em;
+        font-size: 0.9rem;
+        font-weight: 600;
         color: var(--muted);
       }
       #ed-text,
@@ -2070,8 +2244,8 @@
         min-height: 44px;
         padding: var(--sp-3) 20px;
         border-radius: var(--r-pill);
-        border: 1px solid var(--accent);
-        background: var(--accent);
+        border: 1px solid var(--primary);
+        background: var(--primary);
         color: var(--on-accent);
       }
       .ed-btn.ghost {
@@ -2240,26 +2414,21 @@
       /* Stage mode: true-black OLED palette + light text regardless of the
          chosen theme (max contrast, saves battery on phones on stage). */
       html.stage {
+        --brand: #000000;
+        --primary: #ffffff;
         --bg: #000000;
         --bg-grad: #000000;
         --surface: #0a0a0b;
         --surface-2: #131316;
         --border: #26262b;
-        --text: #f2f3f8;
+        --text: #ffffff;
         --muted: #93939a;
-        --accent: #aab6f7;
-        --accent-dim: #7e8ce0;
-        --accent-soft: rgba(143, 156, 240, 0.16);
+        --accent: #7db8ff;
+        --accent-dim: #5a9ae6;
+        --accent-soft: rgba(125, 184, 255, 0.15);
         --on-accent: #000000;
         --chorus: var(--accent-soft);
-        --accent-grad: linear-gradient(135deg, #aab6f7, #c4b5fd);
-        /* Key tiles on stage: the hue still identifies the key, but heavily
-           desaturated and dark so nothing glows in a dark room. Stage is for
-           reading under performance conditions, not for browsing. */
-        --key-sat: 18%;
-        --key-lig: 16%;
-        --key-fg: #d7dae6;
-        --key-edge: rgba(255, 255, 255, 0.06);
+        --accent-grad: var(--primary);
       }
       html.stage,
       html.stage body {
@@ -2289,6 +2458,8 @@
         #quickbar,
         #totop,
         .lang-tabs,
+        .title-row::before,
+        .toast,
         #list-view,
         button {
           display: none !important;
@@ -2458,9 +2629,7 @@
       html.no-flex-gap #ed-draft-bar .ed-draft-actions > * + * {
         margin-left: 4px;
       }
-      html.no-flex-gap .row-meta > * + *,
       html.no-flex-gap .back > * + *,
-      html.no-flex-gap .row-tools > * + *,
       html.no-flex-gap .ed-admin-actions > * + *,
       html.no-flex-gap .tag-bar > * + * {
         margin-left: 6px;
@@ -2476,7 +2645,6 @@
         margin-left: 10px;
       }
       html.no-flex-gap .bar > * + *,
-      html.no-flex-gap .list-meta > * + *,
       html.no-flex-gap .row-content > * + *,
       html.no-flex-gap #ed-draft-bar > * + * {
         margin-left: 12px;
@@ -2524,6 +2692,11 @@
         margin-right: -10px;
         margin-bottom: -4px;
       }
+      .editor input::placeholder,
+      .editor textarea::placeholder {
+        color: var(--muted);
+        opacity: 1;
+      }
     </style>
   </head>
   <body>
@@ -2538,10 +2711,12 @@
       <div id="list-view">
         <header>
           <div class="bar">
+            <img class="mark" id="mark" src="icons/icon-192.png" alt="" />
             <h1 class="brand" id="brand">New Hope Band</h1>
-            <button class="pillbtn primary" id="add-btn">
+            <span class="count" id="count"></span>
+            <button class="pillbtn primary" id="add-btn" aria-label="Add song">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
-              <span>Add song</span>
+              <span>Add</span>
             </button>
           </div>
           <div class="search-wrap">
@@ -2605,7 +2780,6 @@
         </div>
         <div class="tag-bar hidden" id="tag-bar"></div>
         <div class="list-meta">
-          <span class="count" id="count"></span>
           <span class="swipe-hint hidden" id="swipe-hint">
             Swipe a song for favourite &amp; set
           </span>
@@ -2688,6 +2862,12 @@
         </div>
 
         <div class="sheet" id="sheet"></div>
+        <!-- playing a set: what comes next, at the end of the song -->
+        <button class="next-song hidden" id="next-song">
+          <span class="row-key-tile" id="next-key"></span>
+          <span class="next-text"><small id="next-pos"></small><b id="next-title"></b></span>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18l6-6-6-6"/></svg>
+        </button>
       </div>
 
       <!-- SONG CONTROLS (song view only): one bar, two labelled buttons. Options
@@ -2732,6 +2912,8 @@
         </div>
       </div>
     </div>
+
+    <div class="toast" id="toast" role="status"><span id="toast-text"></span><button id="toast-undo">Undo</button></div>
 
     <!-- ADD / EDIT SONG OVERLAY -->
     <!-- chord popover: tap a chord in the song view -->

@@ -1286,9 +1286,6 @@ const APP_NAME = "New Hope Band";
     else a.push(title);
     saveSet(a);
   }
-  function setRemove(title) {
-    saveSet(getSet().filter((t) => t !== title));
-  }
 
   // create / switch / rename / delete sets
   function createSet(name) {
@@ -1682,23 +1679,6 @@ const APP_NAME = "New Hope Band";
     $("fav-btn").classList.toggle("on", on);
     $("fav-btn").setAttribute("aria-pressed", String(on));
   }
-  // circle-of-fifths hue for a key: C=0, G=30, D=60 ... F=330. Minor keys take
-  // the hue of their RELATIVE MAJOR (Am -> C) so they read as siblings - which
-  // is musically true. Unknown/absent keys return null (neutral tile fallback).
-  const SEMITONE = { "Cb": 11, C: 0, "C#": 1, Db: 1, D: 2, "D#": 3, Eb: 3, E: 4, Fb: 4, "F#": 6, Gb: 6, F: 5, "F#": 6, G: 7, "G#": 8, Ab: 8, A: 9, "A#": 10, Bb: 10, B: 11 };
-  const HUE_BY_SEMITONE = [0, 210, 60, 270, 120, 330, 180, 30, 240, 90, 300, 150];
-  function keyHue(key) {
-    const m = /^([A-Ga-g])([#♯b♭]?)(m|min|minor)?/.exec(String(key || "").trim());
-    if (!m) return null;
-    const letter = m[1].toUpperCase();
-    const acc = { "♯": "#", "♭": "b" }[m[2]] || m[2];
-    const minor = /m/.test(m[3] || "");
-    let st = SEMITONE[letter + acc];
-    if (st === undefined) st = SEMITONE[letter];
-    if (st === undefined) return null;
-    if (minor) st = (st + 3) % 12; // relative major
-    return HUE_BY_SEMITONE[st];
-  }
   // split a bilingual title "Pri / Sub" into its two display lines, else null
   function splitTitle(title) {
     const parts = String(title || "").split(" / ");
@@ -1706,102 +1686,201 @@ const APP_NAME = "New Hope Band";
     return null;
   }
 
-  // persistent swipe affordance: shown whenever the All view has rows (hidden
-  // in Set view, and >=641px where real buttons exist - both handled in CSS).
-  // Intentionally NOT one-time: a team that already swiped should still be
-  // reminded, so there is no "retired" gate and no stored key to read.
-  // One hint element, two gestures: the All view teaches swipe-for-actions, the
-  // Set view teaches press-and-hold-to-reorder (the visible drag grip is hidden
-  // under 641px, so on a phone that gesture has no other affordance at all).
+  // one line under the search that says what the gesture does on THIS tab
+  // (hidden by CSS where there is a mouse, which gets buttons instead)
   function syncSwipeHint(show, inSet) {
     const el = $("swipe-hint");
     if (!el) return;
     el.textContent = inSet
-      ? "Hold a song to reorder"
-      : "Swipe right to favorite";
+      ? "Swipe left to remove, hold to reorder"
+      : listMode === "fav"
+        ? "Swipe right to remove, left for your set"
+        : "Swipe right to favorite, left for your set";
     el.classList.toggle("hidden", !show);
   }
 
-  // reveal-style row swipe: slide the row's content to expose a shade action on
-  // the opposite edge. Only engages on a dominant horizontal drag so vertical
-  // scrolling is never hijacked. Release mid-way springs back; past the
-  // threshold it stays revealed (non-instant commit) until the action is tapped.
-  function enableRowSwipe(li, actions) {
+  // ---- toast: what just happened, with Undo ----
+  let toastTimer = null;
+  function toast(text, undo) {
+    $("toast-text").textContent = text;
+    $("toast-undo").onclick = () => {
+      hideToast();
+      undo();
+    };
+    $("toast").classList.add("show");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(hideToast, 4500);
+  }
+  function hideToast() {
+    clearTimeout(toastTimer);
+    $("toast").classList.remove("show");
+  }
+  // redraw without losing the place (the list is emptied for a moment)
+  function redrawInPlace() {
+    const y = window.scrollY;
+    renderList();
+    window.scrollTo(0, y);
+  }
+
+  // ---- the two things you can do to a song from any list ----
+  function flipFav(s) {
+    const before = store.get("favs", "[]");
+    favToggle(s.title);
+    toast(favHas(s.title) ? "Added to Favorites" : "Removed from Favorites", () => {
+      store.set("favs", before);
+      redrawInPlace();
+    });
+  }
+  function flipSet(s) {
+    const set = activeSet();
+    if (!set) return;
+    const before = set.songs.slice();
+    setToggle(s.title);
+    toast((setHas(s.title) ? "Added to " : "Removed from ") + set.name, () => {
+      // put back THAT set, order included, even if another is chosen by now
+      const sets = getSets() || [];
+      const t = sets.find((x) => x.id === set.id);
+      if (t) {
+        t.songs = before;
+        saveSets(sets);
+      }
+      updateSetCount();
+      redrawInPlace();
+    });
+  }
+
+  // ---- row swipe ----
+  // right = favourite, left = set, on every list. The panel follows the finger;
+  // past ARM it fills with colour (and ticks, where the phone can) and letting go
+  // acts. Vertical movement always wins its own gesture, so scrolling is safe.
+  function enableRowSwipe(li, s) {
     const content = li.querySelector(".row-content");
+    const paneR = document.createElement("div");
+    const paneL = document.createElement("div");
+    li.append(paneR, paneL);
     li.style.touchAction = "pan-y";
-    const SHADE = 72;
+    const MAX = 148,
+      ARM = 72;
     let sx = 0,
       sy = 0,
-      engaged = false;
+      mode = ""; // "" undecided, "x" swiping, "y" scrolling
+    const label = () => {
+      const f = favHas(s.title),
+        n = setHas(s.title);
+      paneR.className = "swipe-pane right";
+      paneR.innerHTML = "<span>" + ICON_STAR + (f ? "Unfavorite" : "Favorite") + "</span>";
+      paneL.className = "swipe-pane left" + (n ? " remove" : "");
+      paneL.innerHTML = "<span>" + (n ? ICON_MINUS : ICON_PLUS) + (n ? "Remove" : "Add to set") + "</span>";
+    };
+    li._labelPanes = label;
+    const place = (x) => {
+      content.style.transform = x ? "translateX(" + x + "px)" : "";
+      paneR.style.width = x > 0 ? x + 8 + "px" : "0";
+      paneL.style.width = x < 0 ? 8 - x + "px" : "0";
+      // the side being closed stays painted while it slides shut
+      if (x > 0) paneR.style.visibility = "visible";
+      if (x < 0) paneL.style.visibility = "visible";
+    };
+    const settle = () => {
+      li.classList.remove("swiping", "armed");
+      place(0);
+      setTimeout(() => {
+        if (mode !== "x") paneR.style.visibility = paneL.style.visibility = "";
+      }, 220);
+    };
     li.addEventListener(
       "touchstart",
       (e) => {
+        mode = "y";
         if (e.touches.length !== 1) return;
-        if (e.target.closest(".row-shade, .row-desktop-actions")) return;
+        if (e.target.closest(".row-desktop-actions, .row-drag")) return;
         sx = e.touches[0].clientX;
         sy = e.touches[0].clientY;
-        engaged = false;
-        li.classList.remove("swiping");
+        mode = "";
       },
       { passive: true },
     );
     li.addEventListener(
       "touchmove",
       (e) => {
+        if (mode === "y" || suppressSwipe) return; // scrolling, or being reordered
         const t = e.touches[0];
         if (!t) return;
-        const dx = t.clientX - sx;
-        const dy = t.clientY - sy;
-        if (!engaged) {
+        const dx = t.clientX - sx,
+          dy = t.clientY - sy;
+        if (!mode) {
           if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return; // still a tap
-          if (Math.abs(dx) > Math.abs(dy)) {
-            engaged = true; // horizontal wins
-            li.classList.add("swiping");
-          } else return; // vertical -> let the list scroll
+          mode = Math.abs(dx) > Math.abs(dy) ? "x" : "y";
+          if (mode === "y") return;
+          li.classList.remove("nudge");
+          label();
+          li.classList.add("swiping");
         }
         e.preventDefault();
-        let x = Math.max(-SHADE, Math.min(SHADE, dx));
-        content.style.transform = "translateX(" + x + "px)";
-        // Light ONLY the side being uncovered. .row-content is transparent, so a lit
-        // shade on the covered side shows straight through it -- you'd see the star
-        // and the plus at once, on a row swiped one way.
-        li.classList.toggle("reveal-right", x < 0);
-        li.classList.toggle("reveal-left", x > 0);
+        const armed = Math.abs(dx) >= ARM;
+        if (armed !== li.classList.contains("armed")) {
+          li.classList.toggle("armed", armed);
+          if (armed && navigator.vibrate) navigator.vibrate(10);
+        }
+        // past the end it still gives a little, so it never feels stuck
+        const over = Math.max(0, Math.abs(dx) - MAX);
+        place(Math.sign(dx) * (Math.min(Math.abs(dx), MAX) + over * 0.15));
       },
       { passive: false },
     );
-    const end = (e) => {
-      li.classList.remove("swiping");
-      if (!engaged) return;
-      const t = e.changedTouches[0];
-      const dx = t ? t.clientX - sx : 0;
-      const commit = Math.abs(dx) > 44; // SWIPE ALONE commits - no second tap
-      if (!commit) {
-        content.style.transform = "translateX(0)"; // below threshold: spring back
-        li.classList.remove("swiped", "reveal-left", "reveal-right");
+    li.addEventListener("touchend", (e) => {
+      if (mode !== "x") return;
+      mode = "";
+      const dx = e.changedTouches[0].clientX - sx;
+      li._suppressClick = true; // a swipe never opens the song
+      setTimeout(() => (li._suppressClick = false), 300);
+      if (Math.abs(dx) < ARM) return settle();
+      const act = dx > 0 ? flipFav : flipSet;
+      const q = !!lastFilter.trim();
+      const leaves =
+        !q &&
+        ((dx > 0 && listMode === "fav") || (dx < 0 && listMode === "set"));
+      if (!leaves) {
+        act(s);
+        settle();
+        syncRow(li, s);
         return;
       }
-      const dir = dx > 0 ? 1 : -1; // right = favourite, left = add/remove from set
-      // commit the action immediately, then show the revealed (now updated)
-      // shade for a beat so the user sees what happened before it springs back
-      suppressSwipe = true; // never let a row swipe become a (now-removed) tab switch
-      li._suppressClick = true; // and never let it open the song
-      li.classList.add("swiped");
-      content.style.transform = "translateX(" + dir * SHADE + "px)";
-      if (dx > 0) actions.fav();
-      else actions.add();
+      // the row belongs to this tab no longer: slide it out, close the gap, act
+      li.classList.remove("swiping");
+      const w = li.offsetWidth;
+      content.style.transform = "translateX(" + Math.sign(dx) * w + "px)";
+      (dx > 0 ? paneR : paneL).style.width = w + 40 + "px";
+      setTimeout(() => li.classList.add("leaving"), 140);
       setTimeout(() => {
-        content.style.transform = "translateX(0)"; // spring home
-        li.classList.remove("swiped", "reveal-left", "reveal-right");
-        li._suppressClick = false;
-        suppressSwipe = false;
-      }, 260);
-    };
-    li.addEventListener("touchend", end);
-    li.addEventListener("touchcancel", () => {
-      content.style.transform = "translateX(0)";
-      li.classList.remove("swiped", "reveal-left", "reveal-right");
+        act(s);
+        redrawInPlace();
+      }, 340);
     });
+    li.addEventListener("touchcancel", () => {
+      if (mode === "x") settle();
+      mode = "";
+    });
+  }
+  // the marks on the right of a row (and a mouse user's buttons) say what is true
+  function syncRow(li, s) {
+    const f = favHas(s.title),
+      n = setHas(s.title);
+    // English is the default and needs no tag; anything else is worth saying
+    const langs = (s.langAbbrs || []).join(" ");
+    const inSets = listMode === "set" && !lastFilter.trim(); // there, every row is
+    li.querySelector(".row-side").innerHTML =
+      "<span>" + (langs === "EN" ? "" : escapeHtml(langs)) + "</span>" +
+      (n && !inSets ? ICON_CHECK.replace("<svg", '<svg class="is-set" role="img" aria-label="In your set"') : "") +
+      (f ? ICON_STAR.replace("<svg", '<svg class="is-fav" role="img" aria-label="Favorite"') : "");
+    const fav = li.querySelector(".row-fav"),
+      add = li.querySelector(".row-add");
+    if (fav) fav.classList.toggle("on", f);
+    if (add) {
+      add.classList.toggle("in", n);
+      add.innerHTML = n ? ICON_CHECK : ICON_PLUS;
+      add.setAttribute("aria-label", n ? "Remove from set" : "Add to set");
+    }
   }
 
   function renderList(filter = lastFilter) {
@@ -1836,14 +1915,13 @@ const APP_NAME = "New Hope Band";
 
 
     listEl.innerHTML = "";
-    countEl.textContent = setView
-      ? matches.length + (matches.length === 1 ? " song in this set" : " songs in this set")
-      : matches.length + (matches.length === 1 ? " song" : " songs");
+    countEl.textContent =
+      matches.length + (matches.length === 1 ? " song" : " songs");
     // only where the gesture exists: All view (Set rows use remove/drag instead)
     // Set view only offers reordering when the list is unfiltered -- a filtered
     // order does not map onto the stored set -- so do not teach it during a search.
     syncSwipeHint(
-      matches.length > 0 && (setView || (listMode === "all" && !q)),
+      matches.length > 0 && !q,
       setView,
     );
 
@@ -1851,17 +1929,17 @@ const APP_NAME = "New Hope Band";
       let msg;
       if (setView && !getSet().length) {
         msg =
-          "<strong>No songs in this set yet</strong><span>Go to <b>Songs</b> and tap <b>+</b> next to a song to add it.</span>";
+          "<strong>No songs in this set yet</strong><span>Open a song and tap <b>Add to set</b>, or swipe it left in <b>Songs</b>.</span>";
       } else if (listMode === "fav" && !q) {
         msg =
-          "<strong>No favorites yet</strong><span>Open a song and tap the star to keep it here.</span>";
+          "<strong>No favorites yet</strong><span>Open a song and tap the star, or swipe it right in <b>Songs</b>.</span>";
       } else if (q) {
         msg =
           "<strong>Nothing found for &ldquo;" + escapeHtml(filter) +
           "&rdquo;</strong><span>Try part of a title, or a line from the lyrics.</span>";
       } else {
         msg =
-          "<strong>Your songbook is empty</strong><span>Sign in under <b>Settings</b>, then tap <b>Add song</b>.</span>";
+          "<strong>Your songbook is empty</strong><span>Sign in under <b>Settings</b>, then tap <b>Add</b>.</span>";
       }
       listEl.innerHTML = '<div class="empty">' + msg + "</div>";
       return;
@@ -1870,119 +1948,54 @@ const APP_NAME = "New Hope Band";
     const frag = document.createDocumentFragment();
     matches.forEach((s, idx) => {
       const li = document.createElement("li");
-      // key letter tile as the row's visual anchor (circle-of-fifths hue)
       const content = document.createElement("div");
       content.className = "row-content";
       const tile = document.createElement("span");
       tile.className = "row-key-tile";
-      const hue = s.key ? keyHue(s.key) : null;
-      if (hue !== null) {
-        tile.style.setProperty("--tile-hue", hue + "deg");
-        tile.textContent = s.key;
-      } else {
-        tile.classList.add("neutral"); // unknown/absent key -> quiet grey tile
-        tile.textContent = (s.key || "·").slice(0, 3);
-      }
+      tile.textContent = (s.key || "\u00B7").slice(0, 3);
       content.appendChild(tile);
       // title split into primary + secondary (bilingual) lines
       const main = document.createElement("div");
       main.className = "row-main";
+      const titles = document.createElement("div");
+      titles.className = "row-titles";
+      main.appendChild(titles);
       const split = splitTitle(s.title);
       const t = document.createElement("span");
       t.className = "song-title song-primary";
       t.textContent = split ? split.a : s.title;
-      main.appendChild(t);
-      // declared in the OUTER scope: the language-abbr block below appends to t2
-      // when a secondary line exists, and a block-scoped const here threw
-      // ReferenceError on every row, silently emptying the whole list.
-      let t2 = null;
+      titles.appendChild(t);
       if (split) {
-        t2 = document.createElement("span");
+        const t2 = document.createElement("span");
         t2.className = "song-title song-secondary";
         t2.textContent = split.b;
-        main.appendChild(t2);
+        titles.appendChild(t2);
       }
-      // Meta line: language badges plus a persistent favourite star. The star
-      // matters because the only other favourite affordances are the desktop
-      // buttons (hidden under 641px) and the swipe shade (which springs away) --
-      // so on a phone a swipe-to-favourite produced NO lasting visible change.
-      const meta = document.createElement("div");
-      meta.className = "row-meta";
-      if (s.langAbbrs && s.langAbbrs.length) {
-        const lb = document.createElement("span");
-        lb.className = "song-langs";
-        lb.textContent = s.langAbbrs.join(" \u00B7 ");
-        meta.appendChild(lb);
-      }
-      if (favHas(s.title)) {
-        const fm = document.createElement("span");
-        fm.className = "row-fav-mark";
-        fm.textContent = "\u2605";
-        fm.setAttribute("aria-label", "Favourite");
-        meta.appendChild(fm);
-      }
-      if (meta.childNodes.length) main.appendChild(meta);
+      const side = document.createElement("div");
+      side.className = "row-side";
+      main.appendChild(side);
       content.appendChild(main);
       if (!setView) {
-        // reveal layers revealed by swiping the content left/right
-        const shadeL = document.createElement("div");
-        shadeL.className = "row-shade row-shade-left";
-        const ab = document.createElement("button");
-        ab.className = "row-shade-btn fav";
-        ab.innerHTML = ICON_STAR;
-        ab.setAttribute("aria-label", "Favorite");
-        shadeL.appendChild(ab);
-        const shadeR = document.createElement("div");
-        shadeR.className = "row-shade row-shade-right";
-        const ab2 = document.createElement("button");
-        ab2.className = "row-shade-btn add";
-        ab2.innerHTML = setHas(s.title) ? ICON_CHECK : ICON_PLUS;
-        ab2.setAttribute("aria-label", setHas(s.title) ? "Remove from set" : "Add to set");
-        shadeR.appendChild(ab2);
-        li.appendChild(shadeL);
-        li.appendChild(shadeR);
-        // desktop/wide-layout fallback: identical actions always visible, so
-        // the features are reachable without any gesture (a11y requirement)
-        const dActions = document.createElement("div");
-        dActions.className = "row-desktop-actions";
-        const fav = document.createElement("button");
-        fav.className = "row-fav" + (favHas(s.title) ? " on" : "");
-        fav.innerHTML = ICON_STAR;
-        fav.setAttribute("aria-label", "Favorite");
-        fav.addEventListener("click", (e) => {
-          e.stopPropagation();
-          favToggle(s.title);
-          fav.classList.toggle("on", favHas(s.title));
-          if (!favHas(s.title)) leaveFavTab();
-        });
-        dActions.appendChild(fav);
-        // un-favouriting on the Favorites tab removes the row, after a beat so
-        // the star is seen to empty before the row goes
-        const leaveFavTab = () => {
-          if (listMode === "fav" && !lastFilter) setTimeout(renderList, 650);
-        };
-        li._leaveFavTab = leaveFavTab;
-        const add = document.createElement("button");
-        const inSet = setHas(s.title);
-        add.className = "row-add" + (inSet ? " in" : "");
-        add.innerHTML = inSet ? ICON_CHECK : ICON_PLUS;
-        add.setAttribute("aria-label", inSet ? "Remove from set" : "Add to set");
-        add.addEventListener("click", (e) => {
-          e.stopPropagation();
-          setToggle(s.title);
-          li._syncAdd();
-        });
-        // the + on the row and the one behind the swipe always agree
-        li._syncAdd = () => {
-          const now = setHas(s.title);
-          [add, ab2].forEach((b) => {
-            b.classList.toggle("in", now);
-            b.innerHTML = now ? ICON_CHECK : ICON_PLUS;
-            b.setAttribute("aria-label", now ? "Remove from set" : "Add to set");
+        // a mouse cannot swipe, so it gets the same two actions as buttons
+        // (CSS shows them only for hover + fine pointer)
+        const acts = document.createElement("div");
+        acts.className = "row-desktop-actions";
+        const btn = (cls, label, icon, act) => {
+          const b = document.createElement("button");
+          b.className = cls;
+          b.innerHTML = icon;
+          b.setAttribute("aria-label", label);
+          b.addEventListener("click", (e) => {
+            e.stopPropagation();
+            act(s);
+            if (act === flipFav && listMode === "fav" && !q) redrawInPlace();
+            else syncRow(li, s);
           });
+          acts.appendChild(b);
         };
-        dActions.appendChild(add);
-        content.appendChild(dActions);
+        btn("row-fav", "Favorite", ICON_STAR, flipFav);
+        btn("row-add", "Add to set", ICON_PLUS, flipSet);
+        main.appendChild(acts);
       }
       if (setView) {
         li.dataset.title = s.title;
@@ -2002,8 +2015,7 @@ const APP_NAME = "New Hope Band";
         rm.setAttribute("aria-label", "Remove from set");
         rm.addEventListener("click", (e) => {
           e.stopPropagation();
-          setRemove(s.title);
-          renderList();
+          flipSet(s);
         });
         tools.appendChild(rm);
         // reorder - only when unfiltered, so order maps to the whole set.
@@ -2017,63 +2029,30 @@ const APP_NAME = "New Hope Band";
           enableHoldDrag(li);
           tools.appendChild(drag);
         }
-        content.appendChild(tools);
+        main.appendChild(tools);
       }
       li.appendChild(content);
       li.addEventListener("click", () => {
         if (li._suppressClick) return; // just finished a hold-to-reorder/swipe
         openSong(s);
       });
-      if (!setView) {
-        // swipe actions: right = favourite, left = add/remove from set. Fired by
-        // the swipe itself (one step); the shade buttons stay as the visible
-        // feedback layer and a tap fallback for any residual reveal. The desktop
-        // .row-desktop-actions buttons are the real keyboard/screen-reader path.
-        const rightBtn = li.querySelector(".row-shade-right .row-shade-btn");
-        const leftBtn = li.querySelector(".row-shade-left .row-shade-btn");
-        const doAdd = () => {
-          setToggle(s.title);
-          li._syncAdd();
-        };
-        const doFav = () => {
-          favToggle(s.title);
-          const on = favHas(s.title);
-          leftBtn.classList.toggle("on", on);
-          // update THIS row's star now -- the swipe springs back immediately and
-          // without this the only feedback lives on controls a phone never shows
-          const m = li.querySelector(".row-meta");
-          let mark = li.querySelector(".row-fav-mark");
-          if (on && !mark && m) {
-            mark = document.createElement("span");
-            mark.className = "row-fav-mark";
-            mark.textContent = "★";
-            mark.setAttribute("aria-label", "Favourite");
-            m.appendChild(mark);
-          } else if (!on && mark) {
-            mark.remove();
-          }
-          if (!on) li._leaveFavTab();
-        };
-        rightBtn.addEventListener("click", (e) => {
-          e.stopPropagation();
-          doAdd();
-          li.classList.remove("swiped", "reveal-left", "reveal-right");
-          const rc = li.querySelector(".row-content");
-          if (rc) rc.style.transform = "translateX(0)";
-        });
-        leftBtn.addEventListener("click", (e) => {
-          e.stopPropagation();
-          doFav();
-          li.classList.remove("swiped", "reveal-left", "reveal-right");
-          const rc = li.querySelector(".row-content");
-          if (rc) rc.style.transform = "translateX(0)";
-        });
-        enableRowSwipe(li, { fav: doFav, add: doAdd });
-      }
+      enableRowSwipe(li, s);
+      syncRow(li, s);
       frag.appendChild(li);
     });
     listEl.appendChild(frag);
+    // show, do not tell: the first song plays the gesture on the first launches
+    const seen = +store.get("nudges", "0");
+    if (listMode === "all" && !q && !nudged && seen < 3 && matchMedia("(hover: none)").matches) {
+      nudged = true;
+      store.set("nudges", String(seen + 1));
+      const li = listEl.firstElementChild;
+      li._labelPanes();
+      li.classList.add("nudge");
+      setTimeout(() => li.classList.remove("nudge"), 3400);
+    }
   }
+  let nudged = false;
 
   // tag filter chips (All view): tap a tag to filter, tap again to clear
   function renderTagBar() {
@@ -2117,6 +2096,7 @@ const APP_NAME = "New Hope Band";
 
 
   let listInited = false;
+  const TAB_TITLES = { all: APP_NAME, fav: "Favorites", set: "Sets", settings: "Settings" };
   const TABS = ["all", "fav", "set", "settings"]; // left to right, as on screen
   function closeSetMenu() {
     $("set-menu").classList.add("hidden");
@@ -2140,6 +2120,9 @@ const APP_NAME = "New Hope Band";
     $("set-bar").classList.toggle("hidden", mode !== "set");
     $("settings-view").classList.toggle("hidden", !settings);
     listView.classList.toggle("on-settings", settings);
+    $("brand").textContent = TAB_TITLES[mode];
+    if (settings) countEl.textContent = "";
+    hideToast();
     // clear any leftover search so the tab shows its full list (a stale filter
     // could otherwise hide newly-added songs until a reload)
     searchEl.value = "";
@@ -2427,6 +2410,8 @@ const APP_NAME = "New Hope Band";
     '<svg viewBox="0 0 24 24" fill="currentColor" stroke="none"><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></svg>';
   const ICON_PLUS =
     '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>';
+  const ICON_MINUS =
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="5" y1="12" x2="19" y2="12"/></svg>';
   const ICON_CHECK =
     '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>';
   const ICON_STAR =
@@ -2508,6 +2493,7 @@ const APP_NAME = "New Hope Band";
     delta = parseInt(store.get(trKey(), "0"), 10) || 0;
     renderTabs();
     renderSheet();
+    syncSetFlow();
     updateSetBtn();
     updateFavBtn();
     // BOTH conditions: the song must be saved (uid) AND the viewer must be an
@@ -2525,6 +2511,26 @@ const APP_NAME = "New Hope Band";
     animateSheet(dir);
   }
 
+  // Opened from a set, a song knows its place: the way back is named after the
+  // set, and the next song waits at the end of this one.
+  function syncSetFlow() {
+    const set = listMode === "set" && !lastFilter.trim() ? activeSet() : null;
+    const here = set && navPos >= 0;
+    $("back").querySelector("span").textContent = here
+      ? navPos + 1 + " of " + navList.length
+      : TAB_TITLES[listMode] === APP_NAME
+        ? "Songs"
+        : TAB_TITLES[listMode];
+    $("back").setAttribute("aria-label", here ? "Back to " + set.name : "Back");
+    const next = here ? navList[navPos + 1] : null;
+    songView.classList.toggle("in-set", !!next);
+    $("next-song").classList.toggle("hidden", !next);
+    if (!next) return;
+    const two = splitTitle(next.title);
+    $("next-key").textContent = (next.key || "\u00B7").slice(0, 3);
+    $("next-pos").textContent = "Next in " + set.name;
+    $("next-title").textContent = two ? two.a : next.title;
+  }
   function closeSong() {
     store.set("opensong", "");
     document.documentElement.classList.remove("stage");
@@ -2992,7 +2998,7 @@ const APP_NAME = "New Hope Band";
     $("theme-btn").setAttribute("aria-checked", String(t !== "light"));
     document
       .querySelector('meta[name="theme-color"]')
-      .setAttribute("content", t === "light" ? "#f7f7f5" : "#101012");
+      .setAttribute("content", "#0f2a48");
     store.set("theme", t);
   }
 
@@ -3075,7 +3081,6 @@ const APP_NAME = "New Hope Band";
   // ---- init ----
   function init() {
     document.title = APP_NAME;
-    $("brand").textContent = APP_NAME;
     build();
     initSets();
     updateAdminUI(); // reflect session on first paint (hides + / Edit for readers)
@@ -3232,6 +3237,8 @@ const APP_NAME = "New Hope Band";
         await promptLogin();
       }
     });
+    $("next-song").addEventListener("click", () => gotoNav(1));
+    $("mark").addEventListener("click", () => window.scrollTo(0, 0));
     $("fav-btn").addEventListener("click", () => {
       if (current === null) return;
       favToggle(songs[current].title);
