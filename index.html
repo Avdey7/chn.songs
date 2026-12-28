@@ -2003,8 +2003,9 @@
       }
 
       /* add / edit song overlay */
-      html.noscroll,
-      html.noscroll body {
+      /* on <html> only: with body locked too, body becomes a scroller of its own
+         and the page behind jumps to its top */
+      html.noscroll {
         overflow: hidden;
       }
       .editor {
@@ -2562,43 +2563,66 @@
           text-underline-offset: 3px;
         }
       }
+      /* The chord card. Solid, not frosted: a blur over a whole song is what made
+         the phone stutter. The box around it lets taps through to the song. */
       #chordpop {
         position: fixed;
-        top: 0;
-        right: 0;
-        bottom: 0;
         left: 0;
-        z-index: 66;
-      }
-      .cp-card {
-        position: fixed;
-        min-width: 176px;
-        max-width: min(280px, calc(100vw - 16px));
-        padding: 12px 14px 14px;
-        border-radius: var(--r-md);
-        background: var(--glass-bg);
-        -webkit-backdrop-filter: var(--glass-blur);
-        backdrop-filter: var(--glass-blur);
-        border: 1px solid var(--glass-border);
-        box-shadow: var(--elev-3);
-      }
-      .cp-head {
+        right: 0;
+        bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+        z-index: 58;
         display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 10px;
+        justify-content: center;
+        padding: 0 calc(12px + env(safe-area-inset-right, 0px)) 0 calc(12px + env(safe-area-inset-left, 0px));
+        pointer-events: none;
       }
+      #chordpop.hidden { display: none; }
+      #chordpop.at-top { bottom: auto; top: calc(66px + env(safe-area-inset-top, 0px)); }
+      .cp-card {
+        position: relative;
+        width: 100%;
+        max-width: 400px;
+        padding: 14px 16px;
+        border-radius: 24px;
+        background: var(--surface);
+        color: var(--text);
+        box-shadow: 0 0 0 1px var(--border), 0 18px 44px -8px rgba(4, 14, 28, 0.45);
+        pointer-events: auto;
+        animation: cp-in var(--t-med) var(--ease);
+      }
+      @keyframes cp-in { from { transform: translateY(16px); opacity: 0; } }
+      #cp-close { position: absolute; top: 8px; right: 8px; }
+      .cp-main { display: flex; align-items: center; }
+      .cp-side { flex: 1; min-width: 0; margin-left: 18px; }
       #cp-name {
+        display: block;
+        padding-right: 44px;
         font-family: "JetBrains Mono", monospace;
         font-weight: 700;
-        font-size: 1.1rem;
+        font-size: 1.6rem;
+        line-height: 1.2;
         color: var(--accent);
       }
-      #cp-body {
-        display: grid;
-        place-items: center;
-        color: var(--text);
-        margin-top: 2px;
+      #cp-notes { display: block; min-height: 1.4em; margin-top: 2px; font-size: 0.9rem; color: var(--muted); white-space: pre-wrap; }
+      #cp-pos { display: inline-flex; align-items: center; margin-top: 10px; border-radius: var(--r-pill); background: var(--surface-2); }
+      #cp-pos.hidden { display: none; }
+      #cp-count { min-width: 44px; text-align: center; font-size: 0.82rem; color: var(--muted); }
+      #cp-edit { display: block; margin-top: 8px; background: var(--surface-2); }
+      #cp-edit.hidden { display: none; }
+      #cp-body { flex: none; width: 160px; min-height: 148px; display: flex; align-items: center; justify-content: center; }
+      #cp-body svg { display: block; width: 100%; height: auto; }
+      .cd-dot { fill: var(--accent); }
+      .cd-num { fill: var(--surface); font-family: "Inter", sans-serif; font-weight: 700; }
+      .sheet .chord.tapped { border-radius: 6px; background: var(--accent-soft); }
+      /* room to spare: at the right, above the Scroll and Options bar */
+      @media (min-width: 641px) {
+        #chordpop { justify-content: flex-end; bottom: calc(84px + env(safe-area-inset-bottom, 0px)); }
+      }
+      /* a phone held sideways: beside the song, on the half you did not tap */
+      @media (max-height: 520px) {
+        #chordpop { left: 50%; }
+        #chordpop:not(.at-right) { left: 0; right: 50%; justify-content: flex-start; }
+        .cp-card { max-width: 360px; }
       }
       .cp-nodia {
         color: var(--muted);
@@ -2666,9 +2690,6 @@
         margin-left: 8px;
       }
       html.no-flex-gap .ed-actions > * + *,
-      html.no-flex-gap .cp-head > * + * {
-        margin-left: 10px;
-      }
       html.no-flex-gap .bar > * + *,
       html.no-flex-gap .row-content > * + *,
       html.no-flex-gap #ed-draft-bar > * + * {
@@ -3167,7 +3188,7 @@
           <div class="group">
             <div class="opt">
               <span class="opt-text">New Hope Band songbook<small>by Avdey Axonov &middot; <a href="LICENSE">MIT License</a></small></span>
-              <span class="opt-val" id="ver">build 116</span>
+              <span class="opt-val" id="ver">build 117</span>
             </div>
           </div>
         </section>
@@ -3280,15 +3301,24 @@
 
     <!-- ADD / EDIT SONG OVERLAY -->
     <!-- chord popover: tap a chord in the song view -->
-    <div id="chordpop" class="hidden">
+    <div id="chordpop" class="hidden" role="dialog" aria-label="Chord">
       <div class="cp-card" id="cp-card">
-        <div class="cp-head">
-          <span id="cp-name"></span>
-          <button id="cp-edit" class="pillbtn hidden">Edit chord</button>
+        <button class="iconbtn" id="cp-close" aria-label="Close">&times;</button>
+        <div class="cp-main">
+          <div id="cp-body"></div>
+          <div class="cp-side">
+            <span id="cp-name"></span>
+            <span id="cp-notes"></span>
+            <div id="cp-pos">
+              <button class="qbtn" id="cp-prev" aria-label="Previous way to play it">&lsaquo;</button>
+              <span id="cp-count"></span>
+              <button class="qbtn" id="cp-next" aria-label="Another way to play it">&rsaquo;</button>
+            </div>
+            <button id="cp-edit" class="pillbtn hidden">Edit chord</button>
+          </div>
         </div>
-        <div id="cp-body"></div>
         <div id="cp-editrow" class="hidden">
-          <input id="cp-input" autocapitalize="off" autocomplete="off" spellcheck="false" />
+          <input id="cp-input" aria-label="Chord" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" />
           <button id="cp-save">Save</button>
         </div>
         <div id="cp-err" class="hidden"></div>

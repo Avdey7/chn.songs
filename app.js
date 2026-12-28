@@ -41,6 +41,9 @@ const APP_NAME = "New Hope Band";
   };
   let listMode = "all"; // "all" | "fav" | "set" | "settings"
   let listScrollY = 0; // remember scroll position in the list
+  // The app itself keeps every place. Left to the browser, closing a window (one
+  // step back in the history) would throw the song back to where the window opened.
+  if ("scrollRestoration" in history) history.scrollRestoration = "manual";
   let currentMatches = []; // songs currently shown in the list (nav source)
   let navList = []; // song objects to swipe through
   let navPos = -1; // position within navList
@@ -240,7 +243,8 @@ const APP_NAME = "New Hope Band";
     { open: () => shown("ask"), close: () => $("ask-cancel").click() },
     { open: () => shown("login"), close: () => $("login-cancel").click() },
     { open: () => shown("share"), close: () => closeShare() },
-    { open: () => shown("chordpop"), close: () => closeChordPop() },
+    // "beside": it lies next to the song, which stays alive and may be scrolled
+    { open: () => shown("chordpop"), close: () => closeChordPop(), beside: true },
     { open: () => shown("set-menu"), close: () => closeSetMenu() },
     { open: () => fabWrap.classList.contains("open"), close: () => closeControls() },
   ];
@@ -253,11 +257,12 @@ const APP_NAME = "New Hope Band";
     afterGiving = null;
   function windowsChanged() {
     const any = !!topWindow();
-    const behind = ["ask", "login", "share", "chordpop", "editor", "placer"].some(shown);
+    const behind = ["ask", "login", "share", "editor", "placer"].some(shown);
     document.documentElement.classList.toggle("noscroll", behind);
     $("scrim-song").classList.toggle("hidden", !fabWrap.classList.contains("open"));
     $("scrim-list").classList.toggle("hidden", !shown("set-menu"));
-    if (any || behind) document.addEventListener("touchmove", holdPage, { passive: false });
+    const hold = behind || WINDOWS.some((w) => !w.beside && w.open());
+    if (hold) document.addEventListener("touchmove", holdPage, { passive: false });
     else document.removeEventListener("touchmove", holdPage, { passive: false });
     clearTimeout(giveTimer);
     if (any && !spare) {
@@ -3208,45 +3213,64 @@ const APP_NAME = "New Hope Band";
     if (!uid) return false; // seed songs can't be persisted
     return uid.startsWith("g:") ? loggedIn() : true; // local songs: no login
   }
+  // The chord card lies at the bottom of the screen and nothing else moves: the
+  // song keeps its place, may be scrolled, and the next chord is one tap away.
+  let cpShapes = [],
+    cpAt = 0;
   function openChordPop(chordEl) {
     const name = chordEl.textContent.trim();
     if (!name) return;
-    cpCi = parseInt(chordEl.dataset.ci, 10);
+    const ci = parseInt(chordEl.dataset.ci, 10);
+    if (shown("chordpop") && ci === cpCi) return closeChordPop(); // the same chord again
+    cpCi = ci;
+    markChord(chordEl);
     $("cp-name").textContent = name;
-    const dia = window.ChordDiagram ? ChordDiagram.svg(name) : null;
-    $("cp-body").innerHTML = dia || '<div class="cp-nodia">No diagram</div>';
+    const plain = name.replace(/^\((.*)\)$/, "$1");
+    cpShapes = window.ChordDiagram ? ChordDiagram.shapes(plain) : [];
+    cpAt = 0;
+    $("cp-notes").textContent = cpShapes.length ? ChordDiagram.notes(plain).join("  ") : "";
+    drawShape();
     $("cp-edit").classList.toggle("hidden", !canEditChord());
     $("cp-editrow").classList.add("hidden");
     $("cp-err").classList.add("hidden");
     $("chordpop").classList.remove("hidden");
-    windowsChanged();
-    // anchor near the chord, clamped inside the viewport
-    const card = $("cp-card");
+    // at the top instead when it would cover the very chord that was tapped
+    const pop = $("chordpop");
     const r = chordEl.getBoundingClientRect();
-    card.style.visibility = "hidden";
-    requestAnimationFrame(() => {
-      const cw = card.offsetWidth,
-        ch = card.offsetHeight;
-      const x = Math.min(
-        Math.max(8, r.left + r.width / 2 - cw / 2),
-        window.innerWidth - cw - 8,
-      );
-      let y = r.bottom + 10;
-      if (y + ch > window.innerHeight - 12) y = r.top - ch - 10;
-      if (y < 8) y = Math.max(8, (window.innerHeight - ch) / 2);
-      card.style.left = x + "px";
-      card.style.top = y + "px";
-      card.style.visibility = "";
-    });
+    pop.classList.remove("at-top");
+    pop.classList.toggle("at-right", r.left < innerWidth / 2); // sideways phones
+    const c = $("cp-card").getBoundingClientRect();
+    pop.classList.toggle("at-top", r.bottom > c.top - 6 && r.right > c.left && r.left < c.right);
+    windowsChanged();
+  }
+  function markChord(el) {
+    sheetEl.querySelectorAll(".chord.tapped").forEach((x) => x.classList.remove("tapped"));
+    if (el) el.classList.add("tapped");
+  }
+  function drawShape() {
+    const s = cpShapes[cpAt];
+    $("cp-body").innerHTML = s ? ChordDiagram.svg(s) : '<div class="cp-nodia">No diagram<br>for this chord</div>';
+    if (s) {
+      $("cp-body").setAttribute("role", "img");
+      $("cp-body").setAttribute("aria-label", "Strings from low E: " + s.frets.map((f) => (f < 0 ? "not played" : f || "open")).join(", "));
+    } else $("cp-body").removeAttribute("role");
+    $("cp-pos").classList.toggle("hidden", cpShapes.length < 2);
+    $("cp-count").textContent = cpAt + 1 + " of " + cpShapes.length;
+  }
+  function stepShape(by) {
+    cpAt = (cpAt + by + cpShapes.length) % cpShapes.length;
+    drawShape();
   }
   function closeChordPop() {
     cpCi = -1;
     if (!shown("chordpop")) return;
+    markChord(null);
     $("chordpop").classList.add("hidden");
     windowsChanged();
   }
   function startChordEdit() {
     $("cp-editrow").classList.remove("hidden");
+    $("chordpop").classList.add("at-top"); // clear of the keyboard
     const inp = $("cp-input");
     inp.value = $("cp-name").textContent;
     inp.focus();
@@ -3625,9 +3649,12 @@ const APP_NAME = "New Hope Band";
       const c = e.target.closest(".chord");
       if (c && c.dataset.ci != null) openChordPop(c);
     });
-    $("chordpop").addEventListener("click", (e) => {
-      if (e.target === $("chordpop")) closeChordPop();
+    document.addEventListener("click", (e) => {
+      if (shown("chordpop") && !e.target.closest("#cp-card, .chord[data-ci]")) closeChordPop();
     });
+    $("cp-close").addEventListener("click", closeChordPop);
+    $("cp-prev").addEventListener("click", () => stepShape(-1));
+    $("cp-next").addEventListener("click", () => stepShape(1));
     $("cp-edit").addEventListener("click", startChordEdit);
     $("cp-save").addEventListener("click", saveChordEdit);
     $("cp-input").addEventListener("keydown", (e) => {
@@ -3804,8 +3831,8 @@ const APP_NAME = "New Hope Band";
       const top = topWindow();
       if (top) {
         // Escape = the phone's Back: the top window closes, nothing under it reacts
-        if (e.key === "Escape" && !e.defaultPrevented) top.close();
-        return;
+        if (e.key === "Escape" && !e.defaultPrevented) return top.close();
+        if (!top.beside) return;
       }
       if (current === null) return;
       if (e.target.matches && e.target.matches("input, textarea, select")) return;
