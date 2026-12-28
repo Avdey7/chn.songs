@@ -211,7 +211,10 @@
     });
     s = s.replace(REP_RE, (x) => { if (rep) return x; rep = normRepeat(x); return " "; });
     if (/[[\]{}|]/.test(s)) return null;
-    const words = s.replace(/\bacc?a?pp?ell?a\b/gi, "acapella").split(/[\s:;,.!=]+|\s*[/+&]\s*(?=[^\d\s])|(?<=[a-zа-яіїєґ])[-–—]+(?=\d)|(?:^|\s)[-–—]+(?=\s|$)/i).filter((w) => w && /[\dа-яіїєґ\w]/i.test(w));
+    const words = s.replace(/\bacc?a?pp?ell?a\b/gi, "acapella")
+      // (no lookbehind here or anywhere: Safari before 16.4 cannot even load the file)
+      .replace(/([a-zа-яіїєґ])[-–—]+(?=\d)/gi, "$1 ")
+      .split(/[\s:;,.!=]+|\s*[/+&]\s*(?=[^\d\s])|(?:^|\s)[-–—]+(?=\s|$)/i).filter((w) => w && /[\dа-яіїєґ\w]/i.test(w));
     const key = (w) => {
       let k = w.toLowerCase().replace(/[-–—'’"“”.]/g, "");
       if (/[а-яіїєґ]/.test(k)) k = k.replace(/i/g, "і").replace(/e/g, "е").replace(/o/g, "о").replace(/p/g, "р").replace(/c/g, "с").replace(/a/g, "а").replace(/x/g, "х");
