@@ -1479,7 +1479,7 @@ const APP_NAME = "New Hope Band";
 
   // ---- services: the running order and keys from Planning Center -----------
   // The app never talks to Planning Center itself (its code is public, the key is
-  // not): supabase/functions/planning does, and hands out titles, keys and tempo.
+  // not): supabase/functions/planning does (its address in Supabase is "smart-processor"), and hands out titles, keys and tempo.
   // The last answer is kept, so Sunday works without a network.
   //   plans  [{ id, type, dates, date, songs:[{ id, song, title, key, bpm, meter }] }]
   //   band   { "link:<their song id>": { num }, "track:<our num>": { keys, live } }
@@ -1513,7 +1513,7 @@ const APP_NAME = "New Hope Band";
     plansAt = Date.now();
     const hdr = { headers: sbHeaders({ Authorization: "Bearer " + SB_KEY }) };
     const ask = (path) => fetch(SB_URL + path, hdr).then((r) => (r.ok ? r.json() : r.status === 404 ? "none" : null), () => null);
-    plansAsked = Promise.all([ask("/functions/v1/planning"), ask("/rest/v1/band?select=id,data")])
+    plansAsked = Promise.all([ask("/functions/v1/smart-processor"), ask("/rest/v1/band?select=id,data")])
       .then(([p, b]) => {
         const before = JSON.stringify([plans, band]);
         if (p && Array.isArray(p.plans)) {
