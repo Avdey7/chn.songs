@@ -1,0 +1,47 @@
+name: Nightly backup
+# Copies the songs from Supabase to the "backup" branch, see scripts/backup.mjs.
+# When it fails, GitHub emails the owner of the repo.
+on:
+  schedule:
+    - cron: "17 8 * * *" # about 3 to 4 at night in Charlotte
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [".github/workflows/backup.yml", "scripts/backup.mjs"]
+permissions:
+  contents: write
+  actions: write
+concurrency: backup
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Open the backup branch
+        run: |
+          git config user.name "Songbook backup"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if git fetch --depth 1 origin backup; then
+            git worktree add -B backup ../backup FETCH_HEAD
+          else
+            git worktree add --detach ../backup
+            cd ../backup && git checkout --orphan backup && git rm -rfq .
+          fi
+      - name: Read Supabase
+        run: node scripts/backup.mjs ../backup
+      - name: Save
+        run: |
+          cd ../backup
+          if [ -f .alarm ]; then rm .alarm; echo "ALARM=1" >> "$GITHUB_ENV"; fi
+          git add -A
+          git commit -qm "Backup $(date -u +%F)" || exit 0
+          git push -q origin HEAD:backup
+      - name: Keep the schedule alive
+        # GitHub stops schedules in a repo that nobody touched for 60 days
+        run: gh api -X PUT "repos/$GITHUB_REPOSITORY/actions/workflows/backup.yml/enable"
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - name: Many songs disappeared
+        if: env.ALARM == '1'
+        run: exit 1
