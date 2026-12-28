@@ -36,7 +36,9 @@ const APP_NAME = "New Hope Band";
   let capo = 0;
   const shift = () => delta - capo; // what the printed chords move by
   const loadKey = () => {
-    delta = parseInt(store.get(trKey(), "0"), 10) || 0;
+    const it = serviceItem(songs[current]);
+    const by = it ? stepsTo(songs[current].versions[vi].key, it.key) : null;
+    delta = by !== null ? by : parseInt(store.get(trKey(), "0"), 10) || 0;
     capo = parseInt(store.get("capo:" + songs[current].title, "0"), 10) || 0;
   };
   let listMode = "all"; // "all" | "fav" | "set" | "settings"
@@ -243,6 +245,8 @@ const APP_NAME = "New Hope Band";
     { open: () => shown("ask"), close: () => $("ask-cancel").click() },
     { open: () => shown("login"), close: () => $("login-cancel").click() },
     { open: () => shown("share"), close: () => closeShare() },
+    { open: () => shown("track"), close: () => closeTrack() },
+    { open: () => shown("link"), close: () => closeLink() },
     // "beside": it lies next to the song, which stays alive and may be scrolled
     { open: () => shown("chordpop"), close: () => closeChordPop(), beside: true },
     { open: () => shown("set-menu"), close: () => closeSetMenu() },
@@ -257,7 +261,7 @@ const APP_NAME = "New Hope Band";
     afterGiving = null;
   function windowsChanged() {
     const any = !!topWindow();
-    const behind = ["ask", "login", "share", "editor", "placer"].some(shown);
+    const behind = ["ask", "login", "share", "track", "link", "editor", "placer"].some(shown);
     document.documentElement.classList.toggle("noscroll", behind);
     $("scrim-song").classList.toggle("hidden", !fabWrap.classList.contains("open"));
     $("scrim-list").classList.toggle("hidden", !shown("set-menu"));
@@ -1431,7 +1435,10 @@ const APP_NAME = "New Hope Band";
     const a = getSet();
     const i = a.indexOf(title);
     if (i >= 0) a.splice(i, 1);
-    else a.push(title);
+    else {
+      a.push(title);
+      if (!service()) pick = "own"; // the Sets tab should now show where it went
+    }
     saveSet(a);
   }
 
@@ -1443,9 +1450,11 @@ const APP_NAME = "New Hope Band";
     saveSets(sets);
     activeSetId = s.id;
     store.set("activeSet", activeSetId);
+    pick = "own";
     return s;
   }
   function switchSet(id) {
+    pick = "own";
     activeSetId = id;
     store.set("activeSet", id);
     updateSetCount();
@@ -1466,6 +1475,182 @@ const APP_NAME = "New Hope Band";
     saveSets(sets);
     activeSetId = sets[0].id;
     store.set("activeSet", activeSetId);
+  }
+
+  // ---- services: the running order and keys from Planning Center -----------
+  // The app never talks to Planning Center itself (its code is public, the key is
+  // not): supabase/functions/planning does, and hands out titles, keys and tempo.
+  // The last answer is kept, so Sunday works without a network.
+  //   plans  [{ id, type, dates, date, songs:[{ id, song, title, key, bpm, meter }] }]
+  //   band   { "link:<their song id>": { num }, "track:<our num>": { keys, live } }
+  let plans = [],
+    plansAt = 0,
+    plansErr = "",
+    band = {},
+    bandOn = false; // the table exists
+  let pick = ""; // Sets tab: "" = the next service by itself, "own" = my sets, or a plan id
+  const readJson = (k, d) => {
+    try {
+      return JSON.parse(store.get(k, "")) || d;
+    } catch {
+      return d;
+    }
+  };
+  function loadServices() {
+    plans = readJson("plans", []);
+    band = readJson("band", {});
+    bandOn = store.get("band", "") !== "";
+    dropOldPlans();
+  }
+  function dropOldPlans() {
+    plans = plans.filter((p) => Date.parse(p.date) > Date.now() - 1.25 * 86400000);
+  }
+  let plansAsked = null;
+  function refreshServices(now) {
+    if (!sbOn()) return Promise.resolve();
+    if (plansAsked) return plansAsked;
+    if (!now && Date.now() - plansAt < 60000) return Promise.resolve();
+    plansAt = Date.now();
+    const hdr = { headers: sbHeaders({ Authorization: "Bearer " + SB_KEY }) };
+    const ask = (path) => fetch(SB_URL + path, hdr).then((r) => (r.ok ? r.json() : r.status === 404 ? "none" : null), () => null);
+    plansAsked = Promise.all([ask("/functions/v1/planning"), ask("/rest/v1/band?select=id,data")])
+      .then(([p, b]) => {
+        const before = JSON.stringify([plans, band]);
+        if (p && Array.isArray(p.plans)) {
+          plans = p.plans;
+          plansErr = "";
+          store.set("plans", JSON.stringify(plans));
+          dropOldPlans();
+          noteKeys();
+        } else plansErr = p === "none" ? "not_set" : (p && p.error) || "no_answer";
+        if (Array.isArray(b)) {
+          band = {};
+          b.forEach((r) => (band[r.id] = r.data || {}));
+          bandOn = true;
+          store.set("band", JSON.stringify(band));
+        } else if (b === "none") bandOn = false;
+        showServiceState();
+        if (JSON.stringify([plans, band]) !== before && listMode === "set" && current === null) {
+          renderSetBar();
+          renderList();
+        }
+      })
+      .finally(() => (plansAsked = null));
+    return plansAsked;
+  }
+  // one shared fact (which song this is, which playbacks exist), for every device
+  async function bandSave(id, data) {
+    if (!(await ensureAuth())) return false;
+    try {
+      const r = await fetch(SB_URL + "/rest/v1/band?on_conflict=id&select=id", {
+        method: "POST",
+        headers: sbHeaders({
+          Authorization: "Bearer " + sbToken(),
+          Prefer: "resolution=merge-duplicates,return=representation",
+        }),
+        body: JSON.stringify({ id, data, updated_at: new Date().toISOString() }),
+      });
+      const rows = r.ok ? await r.json() : [];
+      if (!rows.length) return false;
+      band[id] = data;
+      store.set("band", JSON.stringify(band));
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  // the service on screen in the Sets tab, if it is one
+  function service() {
+    if (listMode !== "set" || pick === "own") return null;
+    return plans.find((p) => p.id === pick) || plans[0] || null;
+  }
+  function serviceName(p) {
+    const d = new Date(p.dates);
+    const day = isNaN(d) ? p.dates : d.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
+    return day + (new Set(plans.map((x) => x.type)).size > 1 ? ", " + p.type : "");
+  }
+  // names a title may go by: both languages, with and without what is in brackets
+  function titleNames(t) {
+    const flat = (x) => deaccent(x.toLowerCase()).replace(/[^a-z0-9а-яёіїєґ]+/g, " ").trim();
+    const parts = String(t).split(/\s*[/|]\s*/);
+    const inside = [...String(t).matchAll(/\(([^)]{4,})\)/g)].map((m) => m[1]);
+    return [t, ...parts, ...parts.map((x) => x.replace(/\([^)]*\)/g, " ")), ...inside].map(flat).filter((x) => x.length > 2);
+  }
+  // their song -> ours: linked by an editor, else by its title
+  function songOf(it) {
+    const link = band["link:" + it.song];
+    if (it.song && link) return songs.find((s) => s.uid === "g:" + link.num) || null;
+    const want = titleNames(it.title);
+    let best = null,
+      rank = 99;
+    songs.forEach((s) => {
+      const have = (s._names = s._names || titleNames(s.title));
+      const i = want.findIndex((w) => have.includes(w));
+      if (i < 0) return;
+      const r = i * 2 + (stepsTo(s.key, it.key) === 0 ? 0 : 1); // two versions: the one in this key
+      if (r < rank) {
+        rank = r;
+        best = s;
+      }
+    });
+    return best;
+  }
+  const serviceRows = (p) => p.songs.map((it) => ({ it, song: songOf(it) }));
+  function serviceItem(song) {
+    const p = service();
+    if (!p || lastFilter.trim()) return null;
+    const row = serviceRows(p).find((r) => r.song === song);
+    return row ? row.it : null;
+  }
+  // semitones from one key to another, the short way; null when either is no key
+  function tonic(key) {
+    const m = /^\s*([A-H])([#b\u266f\u266d]?)\s*(m(?!aj)|min)?/.exec(key || "");
+    if (!m) return null;
+    const n = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11, H: 11 }[m[1]] + (/[#\u266f]/.test(m[2]) ? 1 : m[2] ? -1 : 0);
+    return { n: (n + 12) % 12, minor: !!m[3] };
+  }
+  function stepsTo(from, to) {
+    const a = tonic(from),
+      b = tonic(to);
+    if (!a || !b) return null;
+    const major = (k) => k.n + (k.minor ? 3 : 0); // Em and G are one key signature
+    const d = (((a.minor === b.minor ? b.n - a.n : major(b) - major(a)) % 12) + 12) % 12;
+    return d > 6 ? d - 12 : d;
+  }
+  // The key each song had when this device first saw it in the service. When it
+  // changes later the row says so, until the song has been opened in the new key.
+  function noteKeys() {
+    const old = readJson("seenkeys", {}),
+      now = {};
+    plans.forEach((p) => p.songs.forEach((it) => (now[it.id] = old[it.id] || it.key)));
+    store.set("seenkeys", JSON.stringify(now));
+  }
+  function keyWas(it) {
+    const was = readJson("seenkeys", {})[it.id];
+    return was && it.key && was !== it.key ? was : "";
+  }
+  function keySeen(it) {
+    const seen = readJson("seenkeys", {});
+    if (seen[it.id] === it.key) return;
+    seen[it.id] = it.key;
+    store.set("seenkeys", JSON.stringify(seen));
+  }
+  // playbacks: by our song where there is one, so it is remembered for next time
+  const trackId = (it, song) => "track:" + (song && /^g:/.test(song.uid || "") ? song.uid.slice(2) : "pc" + (it.song || it.title));
+  const sameKey = (a, b) => {
+    const x = tonic(a),
+      y = tonic(b);
+    return !!x && !!y && x.n === y.n && x.minor === y.minor;
+  };
+  // [tone, words]; tone: ok, live, todo (another key), none
+  function trackState(it, song) {
+    const t = band[trackId(it, song)] || {};
+    const keys = t.keys || [];
+    if (keys.some((k) => sameKey(k, it.key))) return ["ok", "Playback ready in " + it.key];
+    if (t.live) return ["live", "Played live"];
+    if (keys.length) return ["todo", "Playback in " + keys.join(", ") + (it.key ? ", needs " + it.key : "")];
+    return ["none", "No playback yet"];
   }
 
   // ---- share / import a set via link --------------------------------------
@@ -1534,6 +1719,7 @@ const APP_NAME = "New Hope Band";
         return null;
       }
       const name = obj.n || "Imported set";
+      pick = "own"; // show the imported set, not the next service
       const sets = getSets() || [];
       // don't duplicate: if a set with the same name AND the same song list
       // (order included) already exists, just switch to it instead of adding
@@ -1598,14 +1784,29 @@ const APP_NAME = "New Hope Band";
     const sel = $("set-select");
     if (!sel) return;
     const sets = getSets() || [];
+    const now = service();
     sel.innerHTML = "";
-    sets.forEach((s) => {
+    const group = (label) => {
+      if (!plans.length) return sel;
+      const g = document.createElement("optgroup");
+      g.label = label;
+      return sel.appendChild(g);
+    };
+    const option = (box, value, text, on) => {
       const o = document.createElement("option");
-      o.value = s.id;
-      o.textContent = s.name;
-      if (s.id === activeSetId) o.selected = true;
-      sel.appendChild(o);
-    });
+      o.value = value;
+      o.textContent = text;
+      o.selected = on;
+      box.appendChild(o);
+    };
+    if (plans.length) {
+      const g = group("Planning Center");
+      plans.forEach((p) => option(g, "pc:" + p.id, serviceName(p), now === p));
+    }
+    const mine = group("My sets");
+    sets.forEach((s) => option(mine, s.id, s.name, !now && s.id === activeSetId));
+    // the service is changed in Planning Center, so nothing here offers to
+    $("set-bar").classList.toggle("is-plan", !!now);
   }
 
   // ---- drag to reorder set rows ----
@@ -2061,6 +2262,9 @@ const APP_NAME = "New Hope Band";
       }
     }
     renderTagBar();
+    const plan = setView ? service() : null;
+    $("service-meta").classList.toggle("hidden", !plan);
+    if (plan) return renderService(plan);
     // a search looks in titles AND lyrics, but the song CALLED that comes first:
     // title starts with it, then title contains it, then only the words do
     const rank = (s) => {
@@ -2221,6 +2425,190 @@ const APP_NAME = "New Hope Band";
   }
   let nudged = false;
 
+  // the next service, as it stands in Planning Center: order and keys are theirs,
+  // so rows neither swipe away nor drag
+  function renderService(plan) {
+    const rows = serviceRows(plan);
+    const editor = loggedIn();
+    currentMatches = rows.map((r) => r.song).filter((s, i, all) => s && all.indexOf(s) === i);
+    countEl.textContent = plan.songs.length + (plan.songs.length === 1 ? " song" : " songs");
+    syncSwipeHint(false, true);
+    const done = rows.filter((r) => /ok|live/.test(trackState(r.it, r.song)[0])).length;
+    $("service-meta").textContent =
+      editor && bandOn
+        ? done === rows.length ? "All playbacks are done" : "Playbacks: " + done + " of " + rows.length + " done"
+        : "Order and keys from Planning Center";
+    listEl.innerHTML = "";
+    rows.forEach(({ it, song }, i) => {
+      const li = document.createElement("li");
+      li.className = "from-plan" + (song ? "" : " no-song");
+      const content = document.createElement("div");
+      content.className = "row-content";
+      const add = (box, cls, text) => {
+        const e = document.createElement("span");
+        e.className = cls;
+        e.textContent = text;
+        box.appendChild(e);
+        return e;
+      };
+      add(content, "row-pos", i + 1);
+      const key = it.key || (song && song.key) || "";
+      const tile = add(content, "row-key-tile", (key || "\u00B7").slice(0, 3));
+      wearSky(tile, key);
+      const main = document.createElement("div");
+      main.className = "row-main";
+      const titles = document.createElement("div");
+      titles.className = "row-titles";
+      main.appendChild(titles);
+      const two = song && splitTitle(song.title);
+      add(titles, "song-title song-primary", two ? two.a : song ? song.title : it.title);
+      const was = keyWas(it);
+      const st = editor && bandOn ? trackState(it, song) : null;
+      // one line under the title, the most urgent thing first
+      if (was) add(titles, "song-title song-secondary song-news", "Key changed from " + was + " to " + it.key);
+      else if (!song) add(titles, "song-title song-secondary", editor ? "Tap to choose the song" : "Not in the songbook");
+      else if (st) add(titles, "song-title song-secondary track-" + st[0], st[1]);
+      else if (it.bpm) add(titles, "song-title song-secondary", it.bpm + " BPM");
+      if (st) {
+        const b = document.createElement("button");
+        b.className = "row-track track-" + st[0];
+        b.innerHTML = st[0] === "ok" ? ICON_CHECK : ICON_WAVE;
+        b.setAttribute("aria-label", st[1] + ". Change playback for " + it.title);
+        b.addEventListener("click", (e) => {
+          e.stopPropagation();
+          openTrack(it, song);
+        });
+        main.appendChild(b);
+      }
+      content.appendChild(main);
+      li.appendChild(content);
+      li.addEventListener("click", () => {
+        if (song) openFromRow(song, tile);
+        else if (editor && bandOn && it.song) chooseSong(it);
+        else toast("This song is not in the songbook yet");
+      });
+      listEl.appendChild(li);
+    });
+  }
+  const ICON_WAVE =
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 10v4M8 6v12M12 9v6M16 4v16M20 10v4"/></svg>';
+
+  // ---- one song's playback: which keys are on the disk ----
+  let trackOf = null;
+  function openTrack(it, song) {
+    trackOf = { it, song };
+    drawTrack();
+    $("track").classList.remove("hidden");
+    windowsChanged();
+  }
+  function closeTrack() {
+    $("track").classList.add("hidden");
+    trackOf = null;
+    windowsChanged();
+    if (current === null && listMode === "set") renderList();
+  }
+  function drawTrack() {
+    const { it, song } = trackOf;
+    const t = band[trackId(it, song)] || {};
+    const keys = t.keys || [];
+    const bpm = it.bpm || (song && song.bpm) || 0;
+    $("track-title").textContent = song ? (splitTitle(song.title) || { a: song.title }).a : it.title;
+    $("track-need").textContent =
+      [it.key ? "Needed in " + it.key : "No key in Planning Center", bpm ? bpm + " BPM" : "", it.meter].filter(Boolean).join(", ");
+    const have = keys.some((k) => sameKey(k, it.key));
+    $("track-done").textContent = have ? "Ready in " + it.key : "I have it in " + it.key;
+    $("track-done").classList.toggle("hidden", !it.key || have);
+    $("track-keys").innerHTML = "";
+    $("track-none").classList.toggle("hidden", keys.length > 0);
+    keys.forEach((k) => {
+      const b = document.createElement("button");
+      b.className = "chip" + (sameKey(k, it.key) ? " active" : "");
+      b.innerHTML = escapeHtml(k) + " <span aria-hidden=\"true\">&times;</span>";
+      b.setAttribute("aria-label", "Forget the playback in " + k);
+      b.addEventListener("click", () => saveTrack({ keys: keys.filter((x) => x !== k), live: !!t.live }));
+      $("track-keys").appendChild(b);
+    });
+    $("track-live").setAttribute("aria-checked", String(!!t.live));
+    $("track-err").textContent = "";
+  }
+  let trackBusy = false;
+  async function saveTrack(data) {
+    if (trackBusy || !trackOf) return;
+    trackBusy = true;
+    const ok = await bandSave(trackId(trackOf.it, trackOf.song), data);
+    trackBusy = false;
+    if (!trackOf) return;
+    if (ok) drawTrack();
+    else $("track-err").textContent = "Not saved. Check that you are online and signed in.";
+  }
+
+  // ---- which of our songs is this one of theirs? asked once, then remembered ----
+  function chooseSong(it) {
+    linkOf = it;
+    $("link-title").textContent = it.title;
+    $("link-search").value = "";
+    $("link-err").textContent = "";
+    drawLink();
+    $("link").classList.remove("hidden");
+    windowsChanged();
+  }
+  let linkOf = null;
+  function closeLink() {
+    $("link").classList.add("hidden");
+    linkOf = null;
+    windowsChanged();
+  }
+  function drawLink() {
+    const q = deaccent($("link-search").value.trim().toLowerCase());
+    const words = titleNames(linkOf.title).join(" ").split(" ").filter((w) => w.length > 3 && w !== "song");
+    // nothing typed yet: songs that share a word with it come first
+    const like = (s) => words.filter((w) => s._names.join(" ").includes(w)).length;
+    songs.forEach((s) => (s._names = s._names || titleNames(s.title)));
+    const found = songs
+      .filter((s) => /^g:/.test(s.uid || "") && (!q || deaccent(s.title.toLowerCase()).includes(q)))
+      .map((s) => [q ? 0 : like(s), s])
+      .sort((a, b) => b[0] - a[0])
+      .slice(0, 40);
+    const box = $("link-list");
+    box.innerHTML = "";
+    box.scrollTop = 0;
+    found.forEach(([, s]) => {
+      const b = document.createElement("button");
+      b.className = "link-song";
+      b.textContent = s.title;
+      b.addEventListener("click", async () => {
+        const it = linkOf;
+        if (!it) return;
+        if (!(await bandSave("link:" + it.song, { num: +s.uid.slice(2) }))) {
+          $("link-err").textContent = "Not saved. Check that you are online and signed in.";
+          return;
+        }
+        closeLink();
+        renderList();
+        toast("Linked. It will be found by itself from now on");
+      });
+      box.appendChild(b);
+    });
+    if (!found.length) box.textContent = "No song with that title";
+  }
+  // Settings, for editors: is it connected, and if not, what is wrong
+  const SERVICE_ERR = {
+    not_set: "Not connected yet",
+    no_key: "The key is missing in Supabase",
+    bad_key: "Planning Center did not accept the key",
+    no_access: "This account cannot see the services",
+    busy: "Planning Center is busy. Try again in a minute",
+    no_answer: "No answer. Check the internet",
+  };
+  function showServiceState() {
+    const n = plans[0];
+    $("pc-sub").textContent = plansErr
+      ? SERVICE_ERR[plansErr] || "Planning Center has a problem (" + plansErr + ")"
+      : !n
+        ? plansAt ? "Connected. No services with songs in the next 3 weeks" : "Not checked yet"
+        : "Next: " + serviceName(n) + ", " + n.songs.length + (n.songs.length === 1 ? " song" : " songs") + (bandOn ? "" : ". Table for playbacks is missing");
+  }
+
   // tag filter chips (All view): tap a tag to filter, tap again to clear
   function renderTagBar() {
     const bar = $("tag-bar");
@@ -2297,6 +2685,7 @@ const APP_NAME = "New Hope Band";
     listView.classList.toggle("on-settings", settings);
     $("brand").textContent = TAB_TITLES[mode];
     if (settings) countEl.textContent = "";
+    if (settings) $("service-meta").classList.add("hidden");
     hideToast();
     // clear any leftover search so the tab shows its full list (a stale filter
     // could otherwise hide newly-added songs until a reload)
@@ -2305,7 +2694,11 @@ const APP_NAME = "New Hope Band";
     if (sc) sc.classList.remove("show");
     lastFilter = "";
     activeTag = "";
-    if (mode === "set") renderSetBar();
+    if (mode === "set") {
+      renderSetBar();
+      refreshServices();
+    }
+    if (mode === "settings") showServiceState();
     updateSetCount();
     renderList();
     // slide/fade the list when actually switching tabs (Set = from the right,
@@ -2739,10 +3132,15 @@ const APP_NAME = "New Hope Band";
   // Opened from a set, a song knows its place: the way back is named after the
   // set, and the next song waits at the end of this one.
   function syncSetFlow() {
-    const set = listMode === "set" && !lastFilter.trim() ? activeSet() : null;
+    const plan = service();
+    const set = listMode === "set" && !lastFilter.trim() ? (plan ? { name: serviceName(plan) } : activeSet()) : null;
+    const now = serviceItem(songs[current]);
+    if (now) keySeen(now); // it is open in the new key: no longer news
     const here = set && navPos >= 0;
     $("back").querySelector("span").textContent = here
-      ? navPos + 1 + " of " + navList.length
+      ? now // counted as in the list, where a song we do not have still takes a place
+        ? plan.songs.indexOf(now) + 1 + " of " + plan.songs.length
+        : navPos + 1 + " of " + navList.length
       : TAB_TITLES[listMode] === APP_NAME
         ? "Songs"
         : TAB_TITLES[listMode];
@@ -2752,8 +3150,9 @@ const APP_NAME = "New Hope Band";
     $("next-song").classList.toggle("hidden", !next);
     if (!next) return;
     const two = splitTitle(next.title);
-    $("next-key").textContent = (next.key || "\u00B7").slice(0, 3);
-    wearSky($("next-key"), next.key);
+    const nextKey = (serviceItem(next) || {}).key || next.key;
+    $("next-key").textContent = (nextKey || "\u00B7").slice(0, 3);
+    wearSky($("next-key"), nextKey);
     $("next-pos").textContent = "Next in " + set.name;
     $("next-title").textContent = two ? two.a : next.title;
   }
@@ -3589,12 +3988,14 @@ const APP_NAME = "New Hope Band";
     document.title = APP_NAME;
     build();
     initSets();
+    loadServices();
     updateAdminUI(); // reflect session on first paint (hides + / Edit for readers)
     const imported = checkHashImport();
     // restore the tab you were on (All/Set); a shared link forces the Set tab
     setListMode(imported ? "set" : store.get("listmode", "all"));
     if (!imported) restoreOpen(); // reopen the song that was open before refresh
     refreshGlobal(); // pull the shared catalog (updates the list when it arrives)
+    refreshServices();
     if (!loggedIn()) refreshSession().then((ok) => ok && updateAdminUI()); // remember-me
     const sysLight =
       window.matchMedia &&
@@ -3766,6 +4167,27 @@ const APP_NAME = "New Hope Band";
       $("stage-btn").setAttribute("aria-checked", String(on));
       scheduleFitColumns(); // stage mode scales the sheet 1.5x
     });
+    $("track-close").addEventListener("click", closeTrack);
+    $("track").addEventListener("click", (e) => e.target === $("track") && closeTrack());
+    $("track-done").addEventListener("click", () => {
+      const t = band[trackId(trackOf.it, trackOf.song)] || {};
+      saveTrack({ keys: [...(t.keys || []), trackOf.it.key], live: !!t.live });
+    });
+    $("track-live").addEventListener("click", () => {
+      const t = band[trackId(trackOf.it, trackOf.song)] || {};
+      saveTrack({ keys: t.keys || [], live: !t.live });
+    });
+    $("link-close").addEventListener("click", closeLink);
+    $("link").addEventListener("click", (e) => e.target === $("link") && closeLink());
+    $("link-search").addEventListener("input", drawLink);
+    $("pc-btn").addEventListener("click", async () => {
+      $("pc-sub").textContent = "Checking...";
+      await refreshServices(true);
+      showServiceState();
+    });
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "visible") refreshServices();
+    });
     $("check-btn").addEventListener("click", () => {
       const n = songs.filter(songIssue).length;
       if (!n) return toast("All " + songs.length + " songs fit the standard");
@@ -3894,7 +4316,14 @@ const APP_NAME = "New Hope Band";
     $("scrim-list").addEventListener("click", closeSetMenu);
     $("scrim-song").addEventListener("click", closeControls);
     // named-set controls
-    $("set-select").addEventListener("change", (e) => switchSet(e.target.value));
+    $("set-select").addEventListener("change", (e) => {
+      const v = e.target.value;
+      if (v.startsWith("pc:")) {
+        pick = v.slice(3);
+        renderSetBar();
+        renderList();
+      } else switchSet(v);
+    });
     $("set-new").addEventListener("click", async () => {
       const name = await askPrompt("Name this set", "", "");
       if (name === null) return;

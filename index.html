@@ -3037,7 +3037,54 @@
       html.stage .title-row::before { background: #000000; }
       @media (max-width: 380px) { .bar .brand { font-size: 1.15rem; letter-spacing: -0.03em; } }
       html.no-flex-gap .row-content > * + * { margin-left: 14px; }
-      html:not(.is-admin) #check-row { display: none; }
+      html:not(.is-admin) #check-row, html:not(.is-admin) #pc-row { display: none; }
+      /* a service from Planning Center */
+      .set-bar.is-plan .set-actions { display: none; }
+      .service-meta { margin: 6px 0 2px; font-size: 0.82rem; color: var(--muted); }
+      .from-plan .song-secondary { text-transform: none; }
+      .from-plan.no-song .song-primary { color: var(--muted); }
+      .song-secondary.song-news { color: var(--accent); font-weight: 600; }
+      .song-secondary.track-todo { color: var(--danger); }
+      .row-track {
+        flex: none;
+        width: 44px;
+        height: 44px;
+        padding: 0;
+        margin-left: 8px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        border: none;
+        border-radius: var(--r-pill);
+        background: var(--surface-2);
+        color: var(--muted);
+        cursor: pointer;
+      }
+      .row-track svg { width: 20px; height: 20px; }
+      .row-track.track-ok { color: var(--accent); }
+      .row-track.track-todo { color: var(--danger); }
+      #track, #link { place-items: center; padding: 16px; }
+      #track .editor-card, #link .editor-card { max-width: 420px; border-radius: var(--r-lg); border-bottom: 1px solid var(--border); }
+      .track-need { margin: 0 0 14px; color: var(--muted); }
+      #track #track-done { width: 100%; }
+      #track .group-title { margin: 18px 0 8px; }
+      .track-keys .chip { margin: 0 8px 8px 0; }
+      #track .opt { width: 100%; margin-top: 4px; padding-left: 0; padding-right: 0; }
+      .link-list { max-height: 50vh; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; margin-top: 8px; }
+      .link-song {
+        display: block;
+        width: 100%;
+        min-height: 48px;
+        padding: 12px 8px;
+        border: none;
+        border-radius: var(--r-md);
+        background: none;
+        color: var(--text);
+        font-size: 1rem;
+        text-align: left;
+        cursor: pointer;
+      }
+      .link-song:active { background: var(--accent-soft); }
       .song-secondary.song-issue { text-transform: none; color: var(--danger); }
       .sheet .chord.rep { color: var(--muted); cursor: default; }
       .sheet .paragraph.sec-chorus.only-label { background: none; padding: 0; }
@@ -3146,6 +3193,7 @@
           </div>
         </div>
         <div class="tag-bar hidden" id="tag-bar"></div>
+        <p class="service-meta hidden" id="service-meta"></p>
         <div class="list-meta">
           <span class="swipe-hint hidden" id="swipe-hint">
             Swipe a song for favourite &amp; set
@@ -3179,6 +3227,10 @@
               <span class="opt-text"><span id="auth-title">Not signed in</span><small id="auth-sub">Only editors need to sign in</small></span>
               <button class="pillbtn" id="list-auth-btn">Sign in</button>
             </div>
+            <div class="opt" id="pc-row">
+              <span class="opt-text">Planning Center<small id="pc-sub">Not checked yet</small></span>
+              <button class="pillbtn" id="pc-btn">Refresh</button>
+            </div>
             <div class="opt" id="check-row">
               <span class="opt-text">Check all songs<small>Finds chords and sections the app cannot read</small></span>
               <button class="pillbtn" id="check-btn">Check</button>
@@ -3188,7 +3240,7 @@
           <div class="group">
             <div class="opt">
               <span class="opt-text">New Hope Band songbook<small>by Avdey Axonov &middot; <a href="LICENSE">MIT License</a></small></span>
-              <span class="opt-val" id="ver">build 118</span>
+              <span class="opt-val" id="ver">build 119</span>
             </div>
           </div>
         </section>
@@ -3473,6 +3525,37 @@
           <button class="ed-btn" id="share-copy">Copy link</button>
           <button class="ed-btn ghost hidden" id="share-native">Share&hellip;</button>
         </div>
+      </div>
+    </div>
+
+    <div id="track" class="editor hidden" role="dialog" aria-modal="true" aria-labelledby="track-title">
+      <div class="editor-card">
+        <div class="editor-head">
+          <strong id="track-title"></strong>
+          <button class="iconbtn" id="track-close" aria-label="Close">&times;</button>
+        </div>
+        <p class="track-need" id="track-need"></p>
+        <button class="ed-btn" id="track-done"></button>
+        <h2 class="group-title">Playbacks on your disk</h2>
+        <div class="track-keys" id="track-keys"></div>
+        <p class="track-need" id="track-none">None yet</p>
+        <button class="opt" id="track-live" role="switch" aria-checked="false">
+          <span class="opt-text">Always played live<small>This song needs no playback</small></span>
+          <span class="switch"></span>
+        </button>
+        <div class="login-err" id="track-err" role="alert"></div>
+      </div>
+    </div>
+
+    <div id="link" class="editor hidden" role="dialog" aria-modal="true" aria-labelledby="link-title">
+      <div class="editor-card">
+        <div class="editor-head">
+          <strong>Which song is &ldquo;<span id="link-title"></span>&rdquo;?</strong>
+          <button class="iconbtn" id="link-close" aria-label="Close">&times;</button>
+        </div>
+        <input id="link-search" type="search" placeholder="Search your songbook" aria-label="Search your songbook" autocomplete="off" autocorrect="off" />
+        <div class="login-err" id="link-err" role="alert"></div>
+        <div class="link-list" id="link-list"></div>
       </div>
     </div>
 
