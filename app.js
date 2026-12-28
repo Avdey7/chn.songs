@@ -457,219 +457,160 @@ const APP_NAME = "New Hope Band";
   }
 
   // ---- universal formatting -------------------------------------------------
-  // Recognises section words in any language and shows them in English, so
-  // every song lays out the same way without hand-formatting. Songs already
-  // using {start_of_chorus} are left untouched.
-  const SECTION_EN = {
-    intro: "Intro", вступ: "Intro", інтро: "Intro",
-    verse: "Verse", куплет: "Verse", заспів: "Verse",
-    prechorus: "Pre-Chorus", передприспів: "Pre-Chorus",
-    preverse: "Pre-Verse", передкуплет: "Pre-Verse", передзаспів: "Pre-Verse",
-    prebridge: "Pre-Bridge", передбридж: "Pre-Bridge",
-    chorus: "Chorus", приспів: "Chorus", припев: "Chorus",
-    altchorus: "Alt Chorus", alternatechorus: "Alt Chorus", alternativechorus: "Alt Chorus",
-    refrain: "Refrain",
-    halfchorus: "Half-Chorus", halfverse: "Half-Verse",
-    bridge: "Bridge", бридж: "Bridge", брідж: "Bridge",
-    instrumental: "Instrumental", програш: "Instrumental", проигрыш: "Instrumental",
-    interlude: "Interlude",
-    turn: "Turnaround", turnaround: "Turnaround",
-    outro: "Outro", ending: "Outro", coda: "Outro",
-    фінал: "Outro", кінцівка: "Outro",
-    tag: "Tag", vamp: "Vamp", hook: "Hook",
-    solo: "Solo", соло: "Solo",
-    breakdown: "Breakdown", channel: "Channel",
-  };
-  const SECTION_KEYS = new Set(Object.keys(SECTION_EN));
-  const CHORUS_KEYS = new Set([
-    "chorus", "halfchorus", "refrain", "приспів", "припев", "заспів",
-    "altchorus", "alternatechorus", "alternativechorus",
-  ]);
-  // repeat marker in any order/notation -> canonical "xN" (2x, х2, (2x) -> x2)
-  function normRepeat(s) {
-    const m = String(s).match(/(\d+)\s*[xх]|[xх]\s*(\d+)/i);
-    return m ? "x" + (m[1] || m[2]) : s;
-  }
-  // "no chord" marker, shown in the chord row like a chord: N.C. / NC / (N.C.)
-  const NC_RE = /^\(?\s*(?:n\.?\s*c\.?|no\s*chord)\s*\)?$/i;
-  function headerKey(line) {
-    return line
-      .toLowerCase()
-      .replace(/[0-9]/g, "")
-      .replace(/[xх]\d*/g, "")
-      .replace(/[():.\-–—\s]/g, "");
-  }
-  // Turn a recognised header into its English label, keeping a section number
-  // and/or repeat marker (e.g. "Куплет 1" -> "Verse 1", "Приспів x2" -> "Chorus x2").
-  function englishLabel(text) {
-    const base = SECTION_EN[headerKey(text)];
-    if (!base) return text; // unknown / arbitrary note -> leave as written
-    let rest = text;
-    let rep = "";
-    const repM = rest.match(/\(?\s*(?:\d+[xх]|[xх]\s*\d+)\s*\)?/i);
-    if (repM) {
-      rep = normRepeat(repM[0]); // 2x / (2x) / х2 -> x2
-      rest = rest.replace(repM[0], " ");
-    }
-    const numM = rest.match(/\d+/);
-    let label = base;
-    if (numM) label += " " + numM[0];
-    if (rep) label += " " + rep;
-    return label;
-  }
-  function isHeaderLine(line) {
-    const t = line.trim();
-    if (!t || t.length > 28) return false;
-    if (/[[\]{}|]/.test(t)) return false; // chords, directives, bar lines
-    return SECTION_KEYS.has(headerKey(t));
-  }
-  // Chord lines (intro / instrumental / turnarounds), whether written as bare
-  // names ("Em C G") or bracketed with bars ("| [Em] . | [C] . |"), are
-  // normalised to clean, transposable chords: bar lines and beat dots are
-  // dropped, bare chords get [brackets], repeat markers (x2) are kept.
-  const CHORD_RE =
-    /^[A-H](?:#|b)?(?:maj|min|sus|add|aug|dim|m|M|\+|°|ø|h|[0-9]|b|#)*(?:\/[A-H](?:#|b)?m?)?$/;
-  const BRACKET_CHORD = /^\[.+\]$/;
-  function isChordLine(line) {
-    const t = line.trim();
-    if (!t || /^\{/.test(t)) return false; // blank or directive
-    let chords = 0;
-    for (const tok of t.split(/\s+/)) {
-      if (BRACKET_CHORD.test(tok) || CHORD_RE.test(tok) || NC_RE.test(tok)) {
-        chords++;
-        continue;
-      }
-      if (/^[|:.\-–—/()xх×\d]+$/i.test(tok)) continue; // separators / markers
-      return false; // a real word -> it's lyrics, leave it alone
-    }
-    return chords > 0;
-  }
-  function cleanChordLine(line) {
-    const out = [];
-    for (const tok of line.trim().split(/\s+/)) {
-      if (BRACKET_CHORD.test(tok)) out.push(tok);
-      else if (NC_RE.test(tok)) out.push("[N.C.]"); // no-chord marker as a chord
-      else if (CHORD_RE.test(tok)) out.push("[" + tok + "]");
-      else if (/[xх]\s*\d|\d\s*[xх]/i.test(tok)) out.push(normRepeat(tok)); // x2 / (2x) -> x2
-      // pure bar lines / dots / dashes are dropped
-    }
-    return out.join(" ");
-  }
-  // per-line cleanup applied to non-header lines
+  // Every song is shown to ONE standard, whatever way it was typed: sections by
+  // their English names, chords in one spelling and always in the chord row.
+  // What a chord or a section IS lives in convert-core.js, shared with the editor.
+  const STD = window.ChordConvert;
+  const { canonChord, readChordLine, parseLabel, labelText } = STD;
+  const CHORUS_NAMES = new Set(["Chorus", "Alt Chorus", "Half-Chorus", "Post-Chorus", "Refrain"]);
+  const asRow = (got) => got.map((g) => (g.chord ? "[" + g.chord + "]" : g.text)).join(" ");
+
+  // one line of words and chords -> one or two lines to the standard
   function transformLine(line) {
-    if (isChordLine(line)) return cleanChordLine(line);
+    let l = line
+      // a bracket lost while typing: "C]" or "[G/B word"
+      .replace(/(^|[\s\]])([^\s[\]]+)\]/g, (all, a, c) => (canonChord(c) ? a + "[" + c + "]" : all))
+      .replace(/\[([^\s[\]]+)(?=\s|$)/g, (all, c) => (canonChord(c) ? "[" + c + "]" : all))
+      // one spelling; two chords in one bracket become two
+      .replace(/\[([^\][]*)\]/g, (all, c) => {
+        const many = STD.splitChords(c);
+        return many ? many.map((x) => "[" + x + "]").join("") : all;
+      });
+    // A chord row glued onto the next chord row as if that one were words:
+    // "[B]Bb7/[A/Db]Db" was "B  A/Db" above "Bb7/Db". Give both rows back.
+    if (/\][^\s[\]]/.test(l)) {
+      const under = readChordLine(l.replace(/\[[^\][]*\]/g, ""));
+      if (under && under.some((g) => STD.isSureChord(g.chord)))
+        return [(l.match(/\[[^\][]*\]/g) || []).join(" "), asRow(under)];
+    }
+    const got = readChordLine(l);
+    if (got) return [asRow(got)];
+    if (l.includes("[")) {
+      // a chord left without brackets beside others that have them
+      l = l.replace(/(^|\s)([A-HАВСЕН][^\s[\]]*)(?=\s|$|\[)/g, (all, a, w) => {
+        const c = canonChord(w);
+        return c && STD.isSureChord(c) && !/^[A-H]\d+$/.test(c) ? a + "[" + c + "]" : all;
+      });
+    }
     // a space right after a chord, before a word, shifts the chord off the
     // word; collapse it (but keep "[G] [C]" gaps on chord-only lines).
     // Only when the chord stands on its own (preceded by start/space), e.g.
     // "me [G] close" -> "me [G]close". When the chord is glued to the previous
     // word ("me[G] close"), the following space is a real word gap - keep it,
     // otherwise the words merge ("meclose").
-    return line.replace(/(^|\s)(\[[^\]]*\])\s+(?=[^\s[{])/g, "$1$2");
+    return [l.replace(/(^|\s)(\[[^\]]*\])\s+(?=[^\s[{])/g, "$1$2")];
   }
-  // If a line is made up only of bracketed tokens (e.g. "[CHORUS] [x2]" or
-  // "[x2]"), return the inner texts; else null. Used to turn bracketed section
-  // labels / markers into proper labels instead of rendering them as chords.
-  function bracketTokens(t) {
-    if (!/^(?:\s*\[[^\][]*\]\s*)+$/.test(t)) return null;
-    return [...t.matchAll(/\[([^\][]*)\]/g)]
-      .map((m) => m[1].trim())
-      .filter(Boolean);
+  // what a line is: a section (its label), a note, or null = words and chords.
+  // A {comment:} or [brackets] was marked as a label by hand, so more is allowed.
+  function readLabel(t) {
+    const comm = t.match(/^\{(?:comment|c|ci)\s*:\s*(.+?)\}$/i);
+    const inside = comm ? comm[1].trim() : /^(?:\s*\[[^\][]*\]\s*)+$/.test(t) && !readChordLine(t) ? t.replace(/[\][]+/g, " ").trim() : null;
+    const own = inside !== null ? inside : t;
+    if (!own || (inside === null && /^\{/.test(t))) return null;
+    if (own.startsWith("*")) return { note: own.replace(/^\*+\s*/, "") };
+    if (STD.REP_ONLY.test(own)) return { note: STD.normRepeat(own) };
+    if (inside === null && readChordLine(own)) return null;
+    const p = parseLabel(own, inside !== null);
+    if (p) return { label: labelText(p), base: p.base };
+    if (inside === null) return null;
+    // no section we know: a short name stays a name, a sentence is a note
+    return own.split(/\s+/).length <= 3 ? { label: own, base: "" } : { note: own };
   }
 
   function standardize(text) {
-    const lines = String(text).replace(/\r\n?/g, "\n").split("\n");
-    const out = [];
-    let i = 0;
-    while (i < lines.length) {
-      const line = lines[i];
-      const t = line.trim();
-      // a standalone note/annotation line ("*...") not attached to a header
-      if (t.startsWith("*")) {
-        out.push("{comment: " + t + "}");
-        i++;
+    const src = [];
+    for (const l of String(text).replace(/\r\n?/g, "\n").replace(/[\u200b-\u200d\u2060\ufeff]/g, "").split("\n")) {
+      const comm = l.trim().match(/^\{(?:comment|c|ci)\s*:\s*(.+?)\}$/i);
+      const two = STD.splitLabelled(comm ? comm[1] : l); // "Intro: G C D"
+      if (two) src.push("{comment: " + two[0] + "}", two[1]);
+      else src.push(l);
+    }
+    const out = []; // finished lines; a blank goes in before every label
+    let chorus = false;
+    const endChorus = () => {
+      if (!chorus) return;
+      chorus = false;
+      if (/^\{start_of_chorus\}$/.test(out[out.length - 1])) out.pop();
+      else out.push("{end_of_chorus}");
+    };
+    const words = (l) => l && l.trim() && !/^\s*[{*]/.test(l) && !l.includes("[") && !readChordLine(l) && !readLabel(l.trim());
+    for (let i = 0; i < src.length; i++) {
+      const t = src[i].trim();
+      if (!t) continue; // blank lines only BETWEEN sections, never inside one
+      if (/^\{(?:start_of|end_of|soc|eoc|sov|eov|sob|eob)/i.test(t)) {
+        // our own marks are drawn from the labels; a chorus marked by hand
+        // without a label still is one
+        const start = /^\{(?:start_of_chorus|soc)\b/i.test(t);
+        if (start && !chorus) {
+          if (out.length) out.push("");
+          out.push("{start_of_chorus}");
+          chorus = true;
+        } else if (/^\{(?:end_of_chorus|eoc)\b/i.test(t)) endChorus();
         continue;
       }
-      // split a trailing "*note" off a header line ("Verse 1 *somethin")
-      let headText = t,
-        inlineNote = "";
-      const hn = t.match(/^(.+?)\s+(\*.+)$/);
-      if (hn && (isHeaderLine(hn[1]) || bracketTokens(hn[1]))) {
-        headText = hn[1].trim();
-        inlineNote = hn[2].trim();
-      }
-      const comm = headText.match(/^\{(?:comment|c|ci)\s*:\s*(.+?)\}$/i);
-      const bt = bracketTokens(headText); // ["CHORUS","x2"] for "[CHORUS] [x2]"
-      let isHeader = false,
-        isChorus = false,
-        labelStr = "";
-      if (isHeaderLine(headText)) {
-        isHeader = true;
-        labelStr = englishLabel(headText); // bare word -> English label
-        isChorus = CHORUS_KEYS.has(headerKey(headText));
-      } else if (comm) {
-        isHeader = true; // translate the existing comment to English too
-        labelStr = englishLabel(comm[1]);
-        isChorus = CHORUS_KEYS.has(headerKey(comm[1]));
-      } else if (bt) {
-        const hasSection = bt.some((x) => SECTION_KEYS.has(headerKey(x)));
-        const hasChord = bt.some((x) => CHORD_RE.test(x));
-        if (hasSection) {
-          isHeader = true;
-          labelStr = englishLabel(bt.join(" "));
-          isChorus = bt.some((x) => CHORUS_KEYS.has(headerKey(x)));
-        } else if (!hasChord) {
-          isHeader = true; // marker-only line like "[x2]" -> small label
-          labelStr = bt.join(" ");
+      const got = readLabel(t);
+      if (got && got.label !== undefined) {
+        endChorus();
+        // notes right under a label stand beside it
+        let label = got.label;
+        while (i + 1 < src.length && src[i + 1].trim().startsWith("*"))
+          label += " *" + src[++i].trim().replace(/^\*+\s*/, "");
+        if (out.length) out.push("");
+        out.push("{comment: " + label + "}");
+        if (CHORUS_NAMES.has(got.base)) {
+          out.push("{start_of_chorus}");
+          chorus = true;
         }
-        // else: real chords (e.g. "[G] [C]") -> leave for chord-line handling
+        continue;
       }
-      if (!isHeader) {
-        out.push(transformLine(line));
+      if (got) {
+        out.push("{comment: *" + got.note + "}");
+        continue;
+      }
+      if (/^\{/.test(t)) {
+        out.push(src[i]);
+        continue;
+      }
+      // chords typed above their words and never joined: join them now
+      if (!t.includes("[") && readChordLine(src[i]) && words(src[i + 1])) {
+        out.push(...transformLine(STD.mergeLines(src[i], src[i + 1])));
         i++;
         continue;
       }
-      i++;
-      // a section's notes render INLINE with its label: the inline "*note" plus
-      // any "*..." lines that immediately follow the header. Combined into the
-      // one {comment:} so renderSheet can style the note part inline.
-      const notes = [];
-      if (inlineNote) notes.push(inlineNote.replace(/^\*+\s*/, ""));
-      while (i < lines.length && lines[i].trim().startsWith("*")) {
-        notes.push(lines[i].trim().replace(/^\*+\s*/, ""));
-        i++;
-      }
-      out.push("{comment: " + labelStr + notes.map((n) => " *" + n).join("") + "}");
+      out.push(...transformLine(src[i]));
+    }
+    endChorus();
+    return out.join("\n");
+  }
 
-      if (isChorus && !/^\{(start_of_chorus|soc)\b/i.test((lines[i] || "").trim())) {
-        const body = [];
-        while (i < lines.length) {
-          const l = lines[i];
-          if (isHeaderLine(l) || /^\{/.test(l.trim())) break; // next section ends it
-          if (l.trim().startsWith("*")) body.push("{comment: " + l.trim() + "}");
-          else if (l.trim()) body.push(transformLine(l)); // skip stray blanks inside
-          i++;
-        }
-        if (body.length) {
-          out.push("{start_of_chorus}", ...body, "{end_of_chorus}");
-        }
+  // What in this song still does not fit the standard, in words for an editor.
+  // The first thing found is enough: open the song, fix it, look again.
+  const checked = new Map(); // text -> its verdict; the catalog rarely changes
+  function songIssue(s) {
+    for (const v of s.versions) {
+      if (!checked.has(v.raw)) checked.set(v.raw, textIssue(v.raw));
+      if (checked.get(v.raw)) return checked.get(v.raw);
+    }
+    return s.key ? "" : "No key set";
+  }
+  function textIssue(raw) {
+    let labels = 0;
+    for (const l of standardize(raw).split("\n")) {
+      const lab = l.match(/^\{comment: ([^*].*)\}$/);
+      if (lab) {
+        labels++;
+        if (!parseLabel(lab[1], true)) return "Unknown section: " + lab[1];
       }
+      if (/^\{/.test(l)) continue;
+      for (const c of l.matchAll(/\[([^\][]*)\]/g))
+        if (!canonChord(c[1])) return "Unknown chord: " + c[1];
+      for (const w of l.replace(/\[[^\][]*\]/g, " ").split(/\s+/)) {
+        const c = canonChord(w);
+        if ((c ? STD.isSureChord(c) : STD.isChordish(w)) && !/^[A-H]\d+$/.test(w)) return "Chord among the words: " + w;
+      }
+      if (/[[\]]/.test(l.replace(/\[[^\][]*\]/g, ""))) return "Lost bracket: " + l.trim().slice(0, 40);
     }
-    // blank lines only BETWEEN sections (never inside a verse/chorus/bridge):
-    // drop every blank, then re-insert exactly one before each section header.
-    const tidy = [];
-    for (const ln of out) {
-      if (!ln.trim()) continue;
-      const s = ln.trim();
-      // section labels get a blank before them; notes ({comment: *...}) hug
-      // the section, so they don't
-      const isComment = /^\{(?:comment|c|ci)\s*:\s*(?!\*)/i.test(s);
-      const isSoc = /^\{(?:start_of_chorus|soc)\b/i.test(s);
-      const prevComment =
-        tidy.length && /^\{(?:comment|c|ci)\s*:/i.test(tidy[tidy.length - 1].trim());
-      if ((isComment || (isSoc && !prevComment)) && tidy.length) tidy.push("");
-      tidy.push(ln);
-    }
-    return tidy.join("\n");
+    return labels ? "" : "No sections marked";
   }
 
   // Accepts either a plain ChordPro STRING (single language) or an OBJECT:
@@ -871,9 +812,16 @@ const APP_NAME = "New Hope Band";
       }
       if (/^\{(start_of_|end_of_|soc|eoc|sov|eov|sob|eob)/i.test(t)) continue;
       if ((m = t.match(/^\{(?:comment|c|ci)\s*:\s*(.+?)\}$/i))) {
+        // The editor speaks the standard too, in words it reads back the same:
+        // a section by its name, any other label in [brackets], a note with *
+        const l = readLabel(t) || { note: m[1] };
+        if (l.note !== undefined) {
+          out.push("*" + l.note);
+          continue;
+        }
         // one blank line before each section label (never within a section)
         if (out.length && out[out.length - 1].trim() !== "") out.push("");
-        out.push(m[1].trim());
+        out.push(l.base ? l.label : "[" + l.label + "]");
         continue;
       }
       if (line.indexOf("[") < 0) {
@@ -1840,6 +1788,7 @@ const APP_NAME = "New Hope Band";
   // ---- list ----
   let lastFilter = "";
   let activeTag = "";
+  const TO_CHECK = "\u0000check"; // the "To check" filter; no real tag can be called that
   // ---- favorites (per device) ----
   function getFavs() {
     try {
@@ -2097,7 +2046,8 @@ const APP_NAME = "New Hope Band";
     } else {
       base = songs;
       if (listMode === "all") {
-        if (activeTag)
+        if (activeTag === TO_CHECK) base = base.filter(songIssue);
+        else if (activeTag)
           base = base.filter((s) =>
             (s.tags || []).some((t) => t.toLowerCase() === activeTag),
           );
@@ -2145,6 +2095,8 @@ const APP_NAME = "New Hope Band";
         msg =
           "<strong>Nothing found for &ldquo;" + escapeHtml(filter) +
           "&rdquo;</strong><span>Try part of a title, or a line from the lyrics.</span>";
+      } else if (activeTag === TO_CHECK) {
+        msg = "<strong>Every song fits the standard</strong><span>Tap <b>All</b> to see them.</span>";
       } else {
         msg =
           "<strong>Your songbook is empty</strong><span>Sign in under <b>Settings</b>, then tap <b>Add</b>.</span>";
@@ -2174,10 +2126,11 @@ const APP_NAME = "New Hope Band";
       t.className = "song-title song-primary";
       t.textContent = split ? split.a : s.title;
       titles.appendChild(t);
-      if (split) {
+      const issue = activeTag === TO_CHECK && listMode === "all" ? songIssue(s) : "";
+      if (split || issue) {
         const t2 = document.createElement("span");
-        t2.className = "song-title song-secondary";
-        t2.textContent = split.b;
+        t2.className = "song-title song-secondary" + (issue ? " song-issue" : "");
+        t2.textContent = issue || split.b;
         titles.appendChild(t2);
       }
       const side = document.createElement("div");
@@ -2272,7 +2225,7 @@ const APP_NAME = "New Hope Band";
     }
     const all = new Set();
     songs.forEach((s) => (s.tags || []).forEach((t) => all.add(t)));
-    if (!all.size) {
+    if (!all.size && activeTag !== TO_CHECK) {
       bar.classList.add("hidden");
       return;
     }
@@ -2288,6 +2241,12 @@ const APP_NAME = "New Hope Band";
       renderList();
     });
     bar.appendChild(ab);
+    if (activeTag === TO_CHECK) {
+      const c = document.createElement("button");
+      c.className = "chip active";
+      c.textContent = "To check";
+      bar.appendChild(c);
+    }
     [...all]
       .sort((a, b) => a.localeCompare(b))
       .forEach((t) => {
@@ -2382,7 +2341,9 @@ const APP_NAME = "New Hope Band";
   // stored ChordPro keeps "maj7"). The "ma" it emits is always followed by a
   // digit, so this can't touch minor ("m7") or other qualities.
   function fixMaj(text) {
-    return text.replace(/([A-G][#b]?)ma(?=\d)/g, "$1maj");
+    return text
+      .replace(/([A-G][#b]?)ma(?=\d)/g, "$1maj")
+      .replace(/\((2|4|9|11|13)\)/g, "add$1"); // and it turns "Cadd9" into "C(9)"
   }
   function keyName(baseKey, d) {
     if (!baseKey) return null;
@@ -2508,6 +2469,15 @@ const APP_NAME = "New Hope Band";
 
     sheetEl.querySelectorAll(".row").forEach((r) => {
       const w = [...r.querySelectorAll(".lyrics")];
+      // "x2" after a row of chords stands in that row, not on a line under it
+      if (r.querySelector(".chord[data-ci]") && w.every((x) => /^\s*(?:x\d+|\([^)]*\))?\s*$/i.test(x.textContent)))
+        w.filter((x) => x.textContent.trim()).forEach((x) => {
+          const c = x.parentElement.querySelector(".chord");
+          if (!c || c.textContent.trim()) return;
+          c.textContent = x.textContent.trim();
+          c.classList.add("rep");
+          x.textContent = "";
+        });
       if (w.length && w.every((x) => !x.textContent.trim())) r.classList.add("no-words");
     });
 
@@ -2565,10 +2535,10 @@ const APP_NAME = "New Hope Band";
     // "Pre-Chorus" hits the lead rule before the chorus rule.
     const secFamily = [
       [/^pre-/, "sec-lead"],
-      [/^(chorus|alt chorus|half-chorus|refrain)/, "sec-chorus"],
+      [/^(chorus|alt chorus|half-chorus|post-chorus|refrain)/, "sec-chorus"],
       [/^(verse|half-verse)/, "sec-verse"],
       [/^(bridge|channel|breakdown)/, "sec-bridge"],
-      [/^(intro|instrumental|interlude|solo|turnaround|outro|tag|vamp|hook)/, "sec-instr"],
+      [/^(intro|instrumental|interlude|solo|turnaround|key change|outro|tag|vamp|hook)/, "sec-instr"],
     ];
     sheetEl.querySelectorAll(".paragraph").forEach((p) => {
       const label = p.querySelector(".comment");
@@ -2577,6 +2547,8 @@ const APP_NAME = "New Hope Band";
       for (const [re, cls] of secFamily) {
         if (re.test(txt)) {
           p.classList.add(cls);
+          // "Chorus" with nothing under it = play it again: a heading, not an empty card
+          if (![...p.querySelectorAll(".row")].some((r) => !r.querySelector(".comment"))) p.classList.add("only-label");
           break;
         }
       }
@@ -3290,9 +3262,14 @@ const APP_NAME = "New Hope Band";
     const song = songs[current];
     const v = song.versions[vi];
     if (!v || !ensureParsed(v)) return closeChordPop();
-    const val = $("cp-input").value.trim();
+    let val = $("cp-input").value.trim();
     if (!val) return; // empty would silently drop the chord; require a value
     if (val === $("cp-name").textContent) return closeChordPop();
+    val = canonChord(val); // saved in the one spelling, or not at all
+    if (!val) {
+      cpError("Chord not recognised. Check the spelling.");
+      return;
+    }
     const parens = /^\(.*\)$/.test(val);
     let core = parens ? val.slice(1, -1) : val;
     // the sheet may be shown transposed: store the chord untransposed so it
@@ -3761,6 +3738,14 @@ const APP_NAME = "New Hope Band";
       const on = document.documentElement.classList.toggle("stage");
       $("stage-btn").setAttribute("aria-checked", String(on));
       scheduleFitColumns(); // stage mode scales the sheet 1.5x
+    });
+    $("check-btn").addEventListener("click", () => {
+      const n = songs.filter(songIssue).length;
+      if (!n) return toast("All " + songs.length + " songs fit the standard");
+      setListMode("all");
+      activeTag = TO_CHECK;
+      renderList();
+      window.scrollTo(0, 0);
     });
     $("list-auth-btn").addEventListener("click", async () => {
       if (loggedIn()) {

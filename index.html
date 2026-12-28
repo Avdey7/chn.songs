@@ -3016,6 +3016,11 @@
       html.stage .title-row::before { background: #000000; }
       @media (max-width: 380px) { .bar .brand { font-size: 1.15rem; letter-spacing: -0.03em; } }
       html.no-flex-gap .row-content > * + * { margin-left: 14px; }
+      html:not(.is-admin) #check-row { display: none; }
+      .song-secondary.song-issue { text-transform: none; color: var(--danger); }
+      .sheet .chord.rep { color: var(--muted); cursor: default; }
+      .sheet .paragraph.sec-chorus.only-label { background: none; padding: 0; }
+
       /* paper is white whatever the screen is: without this the dark theme and stage
          mode printed white words on white paper */
       @media print {
@@ -3153,12 +3158,16 @@
               <span class="opt-text"><span id="auth-title">Not signed in</span><small id="auth-sub">Only editors need to sign in</small></span>
               <button class="pillbtn" id="list-auth-btn">Sign in</button>
             </div>
+            <div class="opt" id="check-row">
+              <span class="opt-text">Check all songs<small>Finds chords and sections the app cannot read</small></span>
+              <button class="pillbtn" id="check-btn">Check</button>
+            </div>
           </div>
           <h2 class="group-title">About</h2>
           <div class="group">
             <div class="opt">
               <span class="opt-text">New Hope Band songbook<small>by Avdey Axonov &middot; <a href="LICENSE">MIT License</a></small></span>
-              <span class="opt-val" id="ver">build 115</span>
+              <span class="opt-val" id="ver">build 116</span>
             </div>
           </div>
         </section>
