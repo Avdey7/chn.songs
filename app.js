@@ -1230,7 +1230,7 @@ const APP_NAME = "New Hope Band";
     if (i < 0) return;
     current = i;
     // a chord fixed in the Ukrainian text must not throw you back to English
-    if (!keepLang || !songs[i].versions[vi]) vi = 0;
+    if (!keepLang || !songs[i].versions[vi]) vi = langIn(songs[i]);
     loadKey();
     titleEl.textContent = songs[i].title;
     store.set("opensong", songs[i].title);
@@ -1437,9 +1437,49 @@ const APP_NAME = "New Hope Band";
     if (i >= 0) a.splice(i, 1);
     else {
       a.push(title);
+      // added while open in Ukrainian: that is how it will be sung in this set
+      const open = current !== null && songs[current];
+      if (open && open.title === title) langKeep(open, vi, activeSetId);
       if (!service()) pick = "own"; // the Sets tab should now show where it went
     }
     saveSet(a);
+  }
+
+  // ---- the language a song is sung in, in ONE set ----
+  // Every player's own choice, on this device. A set of mine or a service
+  // remembers it; from the Songs tab a song still opens in English.
+  //   setlang  { "<set id>" or "pc:<plan id>": { "<song>": "1:UK" } }
+  const langBook = () => readJson("setlang", {});
+  const langName = (s) => s.uid || s.title;
+  function langPlace() {
+    if (listMode !== "set" || lastFilter.trim()) return "";
+    const p = service();
+    return p ? "pc:" + p.id : activeSetId || "";
+  }
+  function langIn(s, place = langPlace()) {
+    const m = /^(\d+):(.*)$/.exec(((place && langBook()[place]) || {})[langName(s)] || "");
+    if (!m) return 0;
+    const is = (v) => v && abbr(v.lang) === m[2];
+    // the place among the versions, unless an edit has moved the language
+    return is(s.versions[+m[1]]) ? +m[1] : Math.max(0, s.versions.findIndex(is));
+  }
+  function langKeep(s, i, place = langPlace()) {
+    if (!place) return;
+    const book = langBook();
+    const here = (book[place] = book[place] || {});
+    if (i) here[langName(s)] = i + ":" + abbr(s.versions[i].lang);
+    else delete here[langName(s)];
+    // forget sets that were deleted and services that are over
+    const alive = (getSets() || []).map((x) => x.id).concat(plans.map((p) => "pc:" + p.id));
+    Object.keys(book).forEach((k) => {
+      if (!alive.includes(k) || !Object.keys(book[k]).length) delete book[k];
+    });
+    store.set("setlang", JSON.stringify(book));
+  }
+  // the two halves of a title, the one it is sung in first
+  function titleIn(s) {
+    const two = splitTitle(s.title);
+    return two && langIn(s) ? { a: two.b, b: two.a } : two;
   }
 
   // create / switch / rename / delete sets
@@ -2233,7 +2273,9 @@ const APP_NAME = "New Hope Band";
     const f = favHas(s.title),
       n = setHas(s.title);
     // English is the default and needs no tag; anything else is worth saying
-    const langs = (s.langAbbrs || []).join(" ");
+    // (in a set: the language chosen for it, since not every song has two titles)
+    const own = langIn(s);
+    const langs = own ? abbr(s.versions[own].lang) : (s.langAbbrs || []).join(" ");
     const inSets = listMode === "set" && !lastFilter.trim(); // there, every row is
     li.querySelector(".row-side").innerHTML =
       "<span>" + (langs === "EN" ? "" : escapeHtml(langs)) + "</span>" +
@@ -2345,7 +2387,7 @@ const APP_NAME = "New Hope Band";
       const titles = document.createElement("div");
       titles.className = "row-titles";
       main.appendChild(titles);
-      const split = splitTitle(s.title);
+      const split = titleIn(s);
       const t = document.createElement("span");
       t.className = "song-title song-primary";
       t.textContent = split ? split.a : s.title;
@@ -2475,7 +2517,7 @@ const APP_NAME = "New Hope Band";
       const titles = document.createElement("div");
       titles.className = "row-titles";
       main.appendChild(titles);
-      const two = song && splitTitle(song.title);
+      const two = song && titleIn(song);
       add(titles, "song-title song-primary", two ? two.a : song ? song.title : it.title);
       const was = keyWas(it);
       const st = editor && bandOn ? trackState(it, song) : null;
@@ -3025,6 +3067,7 @@ const APP_NAME = "New Hope Band";
 
   function switchVersion(i) {
     vi = i;
+    langKeep(songs[current], i);
     loadKey();
     renderTabs();
     renderSheet();
@@ -3120,7 +3163,7 @@ const APP_NAME = "New Hope Band";
     if (current === null) listScrollY = window.scrollY;
     current = i;
     store.set("opensong", songs[i].title); // survive a page refresh
-    vi = 0;
+    vi = langIn(songs[i]);
     stopScroll();
     titleEl.textContent = songs[i].title;
     loadKey();
@@ -3164,7 +3207,7 @@ const APP_NAME = "New Hope Band";
     songView.classList.toggle("in-set", !!next);
     $("next-song").classList.toggle("hidden", !next);
     if (!next) return;
-    const two = splitTitle(next.title);
+    const two = titleIn(next);
     const nextKey = (serviceItem(next) || {}).key || next.key;
     $("next-key").textContent = (nextKey || "\u00B7").slice(0, 3);
     wearSky($("next-key"), nextKey);
