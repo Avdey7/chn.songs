@@ -1502,8 +1502,20 @@ const APP_NAME = "New Hope Band";
     bandOn = store.get("band", "") !== "";
     dropOldPlans();
   }
+  // a service is "next" until its own day is over, here, on this clock. The day
+  // is the one written on the plan; its timestamp may be midnight in London.
+  function lastMoment(p) {
+    let d = oneDay(p);
+    if (isNaN(d)) {
+      // "December 24 & 25, 2026": the later of the days its timestamp may mean
+      const t = new Date(p.date);
+      d = new Date(Math.max(new Date(t).setHours(0, 0, 0, 0), new Date(t.getUTCFullYear(), t.getUTCMonth(), t.getUTCDate())));
+    }
+    return new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1).getTime();
+  }
   function dropOldPlans() {
-    plans = plans.filter((p) => Date.parse(p.date) > Date.now() - 1.25 * 86400000);
+    const now = Date.now();
+    plans = plans.filter((p) => lastMoment(p) > now);
   }
   let plansAsked = null;
   function refreshServices(now) {
@@ -1565,17 +1577,20 @@ const APP_NAME = "New Hope Band";
     if (listMode !== "set" || pick === "own") return null;
     return plans.find((p) => p.id === pick) || plans[0] || null;
   }
+  // "January 3, 2027" and nothing looser: Chrome reads "January 5 & 6, 2027" as 2006
+  const oneDay = (p) => new Date(/^\s*[a-z]+\.? \d{1,2}, \d{4}\s*$/i.test(p.dates) ? p.dates : NaN);
   function serviceName(p) {
-    const d = new Date(p.dates);
+    const d = oneDay(p);
     const day = isNaN(d) ? p.dates : d.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
-    return day + (new Set(plans.map((x) => x.type)).size > 1 ? ", " + p.type : "");
+    return day + (new Set(plans.map((x) => x.type)).size > 1 ? ", " + p.type.trim() : "");
   }
   // names a title may go by: both languages, with and without what is in brackets
   function titleNames(t) {
     const flat = (x) => deaccent(x.toLowerCase()).replace(/[^a-z0-9а-яёіїєґ]+/g, " ").trim();
     const parts = String(t).split(/\s*[/|]\s*/);
-    const inside = [...String(t).matchAll(/\(([^)]{4,})\)/g)].map((m) => m[1]);
-    return [t, ...parts, ...parts.map((x) => x.replace(/\([^)]*\)/g, " ")), ...inside].map(flat).filter((x) => x.length > 2);
+    // "(Live)" is no name: two songs that only share it are not the same song
+    const inside = [...String(t).matchAll(/\(([^)]{4,})\)/g)].map((m) => m[1]).filter((x) => !/\b(live|acoustic|studio|version|remix|reprise|official|feat|ft)\b/i.test(x));
+    return [t, ...parts, ...parts.map((x) => x.replace(/\[[^\]]*\]/g, " ")), ...parts.map((x) => x.replace(/\([^)]*\)|\[[^\]]*\]/g, " ")), ...inside].map(flat).filter((x) => x.length > 2);
   }
   // their song -> ours: linked by an editor, else by its title
   function songOf(it) {
